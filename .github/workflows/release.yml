@@ -1,7 +1,8 @@
 name: Release
 
-# Push a tag such as v2.0.0 (matching the VERSION file) to publish the Docker images to GitHub's container
-# registry, test the self-host installer against them, and create the GitHub release.
+# Publishes the version in the VERSION file: builds the Docker images, pushes them to GitHub's container registry,
+# tests the self-host installer against them, and creates the GitHub release and its tag (vVERSION).
+# Start it from Actions → Release → Run workflow on main, or by pushing a tag such as v2.0.0.
 on:
   push:
     tags: ["v*"]
@@ -42,7 +43,7 @@ jobs:
               --label "org.opencontainers.image.source=$SOURCE" --label "org.opencontainers.image.licenses=MIT" \
               --label "org.opencontainers.image.version=$VERSION" -t "$image:$VERSION" -t "$image:latest" .
             docker push "$image:$VERSION"
-            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then docker push "$image:latest"; fi
+            docker push "$image:latest"
           done
 
   install-test:
@@ -87,7 +88,6 @@ jobs:
 
   release:
     needs: [images, install-test]
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -95,7 +95,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.images.outputs.version }}
         run: |
-          gh release create "v$VERSION" --title "Nighty $VERSION" --notes "Install on a Linux server with Docker:
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Nighty $VERSION" --notes "Install on a Linux server with Docker:
 
           \`\`\`bash
           curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/deploy/get.sh | sudo bash
