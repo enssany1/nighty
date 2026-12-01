@@ -1,4 +1,5 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { NotificationsService } from "../notifications/notifications.service";
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { Prisma, type FollowStatus, type UserRole } from "../generated/prisma/client";
 import { PrismaService } from "../database/prisma.service";
 import { isRetryableSerializationError, transitionShift } from "./shift-transition";
@@ -13,15 +14,21 @@ const shiftWithAccess = { assignmentSnapshots: true, operationalDay: true } as c
 
 @Injectable()
 export class HandoverService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(NotificationsService) private readonly notifications?: NotificationsService,
+  ) {}
 
-  async handover(shiftInstanceId: string, userId: string, role: UserRole) {
+  async handover(teamId: string, shiftInstanceId: string, userId: string, role: UserRole) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        return await this.prisma.$transaction(
-          (tx) => this.handoverTransaction(tx, shiftInstanceId, userId, role),
+        const result = await this.prisma.$transaction(
+          (tx) => this.handoverTransaction(tx, teamId, shiftInstanceId, userId, role),
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
+        // Messages are queued once the Handover is committed; queuing never undoes it.
+        if (!result.alreadyCompleted) await this.notifications?.handoverCompleted(teamId, result.closedShiftId, result.openedShiftId, userId);
+        return result;
       } catch (error) {
         if (isRetryableSerializationError(error) && attempt < 2) continue;
         throw error;
@@ -30,7 +37,9 @@ export class HandoverService {
     throw new ConflictException("Handover could not be serialized");
   }
 
-  private async handoverTransaction(tx: Prisma.TransactionClient, shiftInstanceId: string, userId: string, role: UserRole) {
+  private async handoverTransaction(tx: Prisma.TransactionClient, teamId: string, shiftInstanceId: string, userId: string, role: UserRole) {
+    const owned = await tx.shiftInstance.findFirst({ where: { id: shiftInstanceId, operationalDay: { teamId } }, select: { id: true } });
+    if (!owned) throw new NotFoundException("Shift instance not found");
     await tx.$queryRaw`SELECT id FROM "ShiftInstance" WHERE id = ${shiftInstanceId}::uuid FOR UPDATE`;
     const current = await tx.shiftInstance.findUnique({ where: { id: shiftInstanceId }, include: shiftWithAccess });
     if (!current) throw new NotFoundException("Shift instance not found");
@@ -57,7 +66,8 @@ export class HandoverService {
     return { closedShiftId: current.id, openedShiftId: next.id, transferredFollowCount, alreadyCompleted: false };
   }
 
-  private async resolveSuccessor(tx: Prisma.TransactionClient, current: { id: string; operationalDayId: string; positionSnapshot: number; operationalDay: { operationalDate: Date } }) {
+  private async resolveSuccessor(tx: Prisma.TransactionClient, current: { id: string; operationalDayId: string; positionSnapshot: number; operationalDay: { teamId: string; operationalDate: Date } }) {
+    const teamId = current.operationalDay.teamId;
     const sameDay = await tx.shiftInstance.findFirst({
       where: { operationalDayId: current.operationalDayId, positionSnapshot: { gt: current.positionSnapshot } },
       orderBy: { positionSnapshot: "asc" },
@@ -65,16 +75,16 @@ export class HandoverService {
     if (sameDay) return sameDay;
     const operationalDate = nextOperationalDate(current.operationalDay.operationalDate);
     let day = await tx.operationalDay.findUnique({
-      where: { operationalDate }, include: { shiftInstances: { orderBy: { positionSnapshot: "asc" } } },
+      where: { teamId_operationalDate: { teamId, operationalDate } }, include: { shiftInstances: { orderBy: { positionSnapshot: "asc" } } },
     });
     if (!day) {
       const definitions = await tx.shiftDefinition.findMany({
-        where: { active: true }, orderBy: { position: "asc" }, include: { assignments: true },
+        where: { teamId, active: true }, orderBy: { position: "asc" }, include: { assignments: true },
       });
       if (!definitions.length) throw new ConflictException("No active shift schedule is available");
       day = await tx.operationalDay.create({
         data: {
-          operationalDate, boundaryMinute: definitions[0]!.startMinute,
+          teamId, operationalDate, boundaryMinute: definitions[0]!.startMinute,
           shiftInstances: { create: definitions.map((definition) => ({
             definitionId: definition.id, nameSnapshot: definition.name,
             startMinuteSnapshot: definition.startMinute, endMinuteSnapshot: definition.endMinute,
@@ -90,10 +100,10 @@ export class HandoverService {
     return successor;
   }
 
-  async updateFollowStatus(transferId: string, userId: string, role: UserRole, status: FollowStatus) {
+  async updateFollowStatus(teamId: string, transferId: string, userId: string, role: UserRole, status: FollowStatus) {
     return this.prisma.$transaction(async (tx) => {
-      const transfer = await tx.followTransfer.findUnique({
-        where: { id: transferId },
+      const transfer = await tx.followTransfer.findFirst({
+        where: { id: transferId, toShiftInstance: { operationalDay: { teamId } } },
         include: { toShiftInstance: { include: { assignmentSnapshots: true } }, sourceEntry: true },
       });
       if (!transfer) throw new NotFoundException("Follow transfer not found");

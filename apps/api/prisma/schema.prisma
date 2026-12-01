@@ -11,9 +11,28 @@ datasource db {
   provider = "postgresql"
 }
 
+/// Company-wide role. OWNER and ADMIN manage the whole company; OPERATOR is a member.
 enum UserRole {
+  OWNER
   ADMIN
   OPERATOR
+}
+
+/// Role inside one team.
+enum TeamRole {
+  LEAD
+  MEMBER
+  VIEWER
+}
+
+enum CompanyStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum DayRolloverMode {
+  AUTOMATIC
+  MANUAL
 }
 
 enum UserStatus {
@@ -48,20 +67,170 @@ enum TagStatus {
   ARCHIVED
 }
 
+enum SsoProvider {
+  ENTRA
+  GOOGLE
+  OIDC
+}
+
+enum NotificationChannel {
+  EMAIL
+  TEAMS
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 enum RetentionState {
   ACTIVE
   MARKED
   FAILED
 }
 
+model Company {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String        @db.VarChar(160)
+  status    CompanyStatus @default(ACTIVE)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @db.Timestamptz(3)
+  teams     Team[]
+  users     User[]
+  audit     AuditEvent[]
+  branding  CompanyBranding?
+  sso       CompanySso?
+}
+
+/// A company's single sign-on connection (OpenID Connect). The client secret is stored encrypted.
+model CompanySso {
+  companyId          String      @id @db.Uuid
+  company            Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  provider           SsoProvider
+  issuer             String      @db.VarChar(500)
+  clientId           String      @db.VarChar(500)
+  clientSecretSealed String
+  emailDomains       String[]
+  enabled            Boolean     @default(false)
+  ssoOnly            Boolean     @default(false)
+  autoCreateUsers    Boolean     @default(false)
+  updatedAt          DateTime    @updatedAt @db.Timestamptz(3)
+}
+
+/// One sign-in attempt in flight: kept for ten minutes and used once.
+model SsoLoginState {
+  state        String   @id @db.VarChar(64)
+  companyId    String   @db.Uuid
+  nonce        String   @db.VarChar(64)
+  codeVerifier String   @db.VarChar(128)
+  loginHint    String?  @db.VarChar(254)
+  /// An administrator checking the connection: verify only, do not sign in.
+  testOnly     Boolean  @default(false)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+/// Kept apart from Company so sign-in and session checks never load the logo bytes.
+model CompanyBranding {
+  companyId    String   @id @db.Uuid
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  accentColor  String?  @db.VarChar(7)
+  logoMimeType String?  @db.VarChar(40)
+  logo         Bytes?
+  logoSha256   String?  @db.Char(64)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Team {
+  id               String            @id @default(uuid()) @db.Uuid
+  companyId        String            @db.Uuid
+  name             String            @db.VarChar(80)
+  timezone         String            @default("Asia/Muscat") @db.VarChar(64)
+  dayRollover      DayRolloverMode   @default(AUTOMATIC)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  memberships      TeamMembership[]
+  shiftDefinitions ShiftDefinition[]
+  operationalDays  OperationalDay[]
+  tags             Tag[]
+  notificationSettings TeamNotificationSettings?
+  notifications    Notification[]
+  activeSessions   Session[]
+
+  @@unique([companyId, name])
+}
+
+/// How a team is notified. The Teams webhook URL is a secret (anyone holding it can post), so it is stored encrypted.
+model TeamNotificationSettings {
+  teamId               String   @id @db.Uuid
+  team                 Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  teamsWebhookSecret   String?
+  teamsWebhookHint     String?  @db.VarChar(120)
+  teamsOnHandover      Boolean  @default(true)
+  emailIncomingShift   Boolean  @default(false)
+  emailLeads           Boolean  @default(false)
+  digestEnabled        Boolean  @default(false)
+  digestHour           Int      @default(7)
+  digestMinDays        Int      @default(2)
+  digestLastSentOn     DateTime? @db.Date
+  updatedAt            DateTime @updatedAt @db.Timestamptz(3)
+}
+
+/// Outbox: messages are written with the change that caused them and sent afterwards, with retries.
+model Notification {
+  id            String              @id @default(uuid()) @db.Uuid
+  companyId     String              @db.Uuid
+  teamId        String?             @db.Uuid
+  team          Team?               @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  event         String              @db.VarChar(60)
+  channel       NotificationChannel
+  recipient     String              @db.VarChar(254)
+  subject       String              @db.VarChar(300)
+  payload       Json
+  status        NotificationStatus  @default(PENDING)
+  attempts      Int                 @default(0)
+  nextAttemptAt DateTime            @default(now()) @db.Timestamptz(3)
+  lastError     String?             @db.VarChar(500)
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  sentAt        DateTime?           @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@index([teamId, createdAt])
+}
+
+model TeamMembership {
+  teamId    String   @db.Uuid
+  userId    String   @db.Uuid
+  role      TeamRole @default(MEMBER)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([userId])
+}
+
 model User {
   id                 String             @id @default(uuid()) @db.Uuid
+  companyId          String             @db.Uuid
+  company            Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  memberships        TeamMembership[]
   username           String             @unique @db.VarChar(80)
   displayName        String             @db.VarChar(160)
+  /// Lower-case work address for notifications and, later, single sign-on.
+  email              String?            @unique @db.VarChar(254)
   passwordHash       String
   role               UserRole           @default(OPERATOR)
   status             UserStatus         @default(ACTIVE)
   mustChangePassword Boolean            @default(false)
+  passwordChangedAt  DateTime           @default(now()) @db.Timestamptz(3)
+  failedLoginCount   Int                @default(0)
+  lockedUntil        DateTime?          @db.Timestamptz(3)
+  passwordHistory    PasswordHistory[]
   createdAt          DateTime           @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
   sessions           Session[]
@@ -76,11 +245,24 @@ model User {
   settingsUpdated    AppSetting[]       @relation("SettingUpdater")
 }
 
+/// Earlier password hashes, so a company can forbid reusing recent passwords.
+model PasswordHistory {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  passwordHash String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+}
+
 model Session {
   id             String    @id @default(uuid()) @db.Uuid
   tokenDigest    String    @unique @db.Char(64)
   csrfDigest     String    @db.Char(64)
   userId         String    @db.Uuid
+  activeTeamId   String?   @db.Uuid
+  activeTeam     Team?     @relation(fields: [activeTeamId], references: [id], onDelete: SetNull)
   lastActivityAt DateTime  @db.Timestamptz(3)
   expiresAt      DateTime  @db.Timestamptz(3)
   revokedAt      DateTime? @db.Timestamptz(3)
@@ -93,15 +275,20 @@ model Session {
 
 model ShiftDefinition {
   id          String            @id @default(uuid()) @db.Uuid
-  name        String            @unique @db.VarChar(80)
+  teamId      String            @db.Uuid
+  team        Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name        String            @db.VarChar(80)
   startMinute Int
   endMinute   Int
-  position    Int               @unique
+  position    Int
   active      Boolean           @default(true)
   createdAt   DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
   assignments ShiftAssignment[]
   instances   ShiftInstance[]
+
+  @@unique([teamId, name])
+  @@unique([teamId, position])
 }
 
 model ShiftAssignment {
@@ -116,7 +303,9 @@ model ShiftAssignment {
 
 model OperationalDay {
   id                String          @id @default(uuid()) @db.Uuid
-  operationalDate   DateTime        @unique @db.Date
+  teamId            String          @db.Uuid
+  team              Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  operationalDate   DateTime        @db.Date
   boundaryMinute    Int
   createdAt         DateTime        @default(now()) @db.Timestamptz(3)
   retentionState    RetentionState  @default(ACTIVE)
@@ -124,6 +313,7 @@ model OperationalDay {
   retentionError    String?
   shiftInstances    ShiftInstance[]
 
+  @@unique([teamId, operationalDate])
   @@index([retentionState, operationalDate])
 }
 
@@ -146,6 +336,8 @@ model ShiftInstance {
   incomingTransfers   FollowTransfer[] @relation("FollowToShift")
   assignmentSnapshots ShiftInstanceAssignment[]
 
+  // Migration 20261118000200 adds a trigger-filled "teamId" column and a partial unique index
+  // that allows one ACTIVE shift per team. It is intentionally not mapped here.
   @@unique([operationalDayId, positionSnapshot])
   @@index([status])
   @@index([definitionId])
@@ -231,13 +423,18 @@ model EntryRevision {
 
 model Tag {
   id        String    @id @default(uuid()) @db.Uuid
-  name      String    @unique @db.VarChar(80)
-  position  Int       @unique
+  teamId    String    @db.Uuid
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name      String    @db.VarChar(80)
+  position  Int
   status    TagStatus @default(ACTIVE)
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @db.Timestamptz(3)
   posts     TagPost[]
   entries   EntryTag[]
+
+  @@unique([teamId, name])
+  @@unique([teamId, position])
 }
 
 model EntryTag {
@@ -288,6 +485,9 @@ model Attachment {
 
 model AuditEvent {
   id          String   @id @default(uuid()) @db.Uuid
+  /// Set for events without an acting user (for example an automatic day rollover).
+  companyId   String?  @db.Uuid
+  company     Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
   actorUserId String?  @db.Uuid
   action      String   @db.VarChar(120)
   entityType  String   @db.VarChar(120)

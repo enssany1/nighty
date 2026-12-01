@@ -16,8 +16,8 @@ export class HealthController {
   live(): { status: "ok" } { return { status: "ok" }; }
 
   @Get("ready")
-  async ready(): Promise<{ status: "ready" }> {
+  async ready(): Promise<{ status: "ready"; rowLevelSecurity: boolean }> {
     await this.prisma.$queryRaw`SELECT 1`;
-    return { status: "ready" };
+    return { status: "ready", rowLevelSecurity: this.prisma.rowLevelSecurity };
   }
 }

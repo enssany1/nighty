@@ -4,6 +4,7 @@ import type { Request } from "express";
 import { CreateEntryRequestDto, ToggleTodoRequestDto } from "../common/dto/contracts";
 import { CanvasService } from "../operations/canvas.service";
 import { EntriesService } from "./entries.service";
+import { teamId } from "../common/tenancy";
 
 @ApiTags("canvas")
 @ApiCookieAuth("nighty_session")
@@ -16,24 +17,24 @@ export class EntriesController {
 
   @Get("canvas/:date")
   getCanvas(@Req() request: Request, @Param("date") date: string) {
-    return this.canvas.get(date, request.auth!.user.id, request.auth!.user.role);
+    return this.canvas.get(teamId(request), date, request.auth!.user.id, request.auth!.writerRole);
   }
 
   @Post("shift-instances/:shiftId/entries")
   create(@Req() request: Request, @Param("shiftId") shiftId: string, @Body() body: CreateEntryRequestDto) {
-    return this.entries.create(shiftId, request.auth!.user.id, request.auth!.user.role, body);
+    return this.entries.create(teamId(request), shiftId, request.auth!.user.id, request.auth!.writerRole, body);
   }
 
   @Patch("entries/:id")
   edit(@Req() request: Request, @Param("id") id: string, @Body() body: CreateEntryRequestDto) {
-    return this.entries.edit(id, request.auth!.user.id, request.auth!.user.role, body);
+    return this.entries.edit(teamId(request), id, request.auth!.user.id, request.auth!.writerRole, body);
   }
 
   @Get("entries/:id/history")
-  history(@Param("id") id: string) { return this.entries.history(id); }
+  history(@Req() request: Request, @Param("id") id: string) { return this.entries.history(teamId(request), id); }
 
   @Patch("todo-items/:id")
   toggle(@Req() request: Request, @Param("id") id: string, @Body() body: ToggleTodoRequestDto) {
-    return this.entries.toggleTodo(id, request.auth!.user.id, request.auth!.user.role, body.completed);
+    return this.entries.toggleTodo(teamId(request), id, request.auth!.user.id, request.auth!.writerRole, body.completed);
   }
 }

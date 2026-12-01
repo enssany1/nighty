@@ -35,9 +35,11 @@ const canvasInclude = {
 export class CanvasService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  async get(dateText: string, userId: string, role: UserRole) {
+  async get(teamId: string, dateText: string, userId: string, role: UserRole) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText)) throw new NotFoundException("Operational day not found");
     const operationalDate = new Date(`${dateText}T00:00:00.000Z`);
-    const day = await this.prisma.operationalDay.findUnique({ where: { operationalDate }, include: canvasInclude });
+    if (Number.isNaN(operationalDate.getTime())) throw new NotFoundException("Operational day not found");
+    const day = await this.prisma.operationalDay.findUnique({ where: { teamId_operationalDate: { teamId, operationalDate } }, include: canvasInclude });
     if (!day) throw new NotFoundException("Operational day not found");
     return {
       operationalDayId: day.id,

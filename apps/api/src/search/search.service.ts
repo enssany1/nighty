@@ -51,9 +51,10 @@ export function parseSearchQuery(raw: RawSearchQuery) {
 export class SearchService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  async search(raw: RawSearchQuery) {
+  async search(teamId: string, raw: RawSearchQuery) {
     const query = parseSearchQuery(raw);
     const where: Prisma.EntryWhereInput = {
+      AND: [{ shiftInstance: { operationalDay: { teamId } } }],
       ...(query.q ? { plainText: { contains: query.q, mode: "insensitive" } } : {}),
       ...(query.operator ? { authorId: query.operator } : {}),
       ...(query.type ? { type: query.type } : {}),

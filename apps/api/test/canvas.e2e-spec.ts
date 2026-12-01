@@ -5,6 +5,7 @@ import { Test } from "@nestjs/testing";
 import { ValidationPipe, type INestApplication } from "@nestjs/common";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/database/prisma.service";
+import { SEED_COMPANY_ID, SEED_TEAM_ID } from "./support/seed";
 
 const doc = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 
@@ -37,7 +38,8 @@ describe("daily canvas (e2e)", () => {
   });
 
   it("renders current, previous, and upcoming shifts with state-derived write permission", async () => {
-    const day = await prisma.operationalDay.findFirstOrThrow({ include: { shiftInstances: true } });
+    // The seeded team's day with an active shift; other suites create days for other teams and companies.
+    const day = await prisma.operationalDay.findFirstOrThrow({ where: { teamId: SEED_TEAM_ID, shiftInstances: { some: { status: "ACTIVE" } } }, include: { shiftInstances: true } });
     const date = day.operationalDate.toISOString().slice(0, 10);
     const response = await request(app.getHttpServer()).get(`/api/canvas/${date}`).set("Cookie", cookie).expect(200);
     const active = response.body.shifts.find((shift: { status: string }) => shift.status === "ACTIVE");
@@ -51,10 +53,11 @@ describe("daily canvas (e2e)", () => {
     const assignedId = randomUUID(); const unassignedId = randomUUID();
     createdUserIds.push(assignedId, unassignedId);
     await prisma.user.createMany({ data: [
-      { id: assignedId, username: `canvas.assigned.${assignedId.slice(0,8)}`, displayName: "Canvas Assigned", passwordHash, role: "OPERATOR" },
-      { id: unassignedId, username: `canvas.unassigned.${unassignedId.slice(0,8)}`, displayName: "Canvas Unassigned", passwordHash, role: "OPERATOR" },
+      { id: assignedId, username: `canvas.assigned.${assignedId.slice(0,8)}`, displayName: "Canvas Assigned", passwordHash, role: "OPERATOR", companyId: SEED_COMPANY_ID },
+      { id: unassignedId, username: `canvas.unassigned.${unassignedId.slice(0,8)}`, displayName: "Canvas Unassigned", passwordHash, role: "OPERATOR", companyId: SEED_COMPANY_ID },
     ] });
     await prisma.shiftInstanceAssignment.create({ data: { shiftInstanceId: active.id, userId: assignedId } });
+    await prisma.teamMembership.createMany({ data: [{ teamId: SEED_TEAM_ID, userId: assignedId }, { teamId: SEED_TEAM_ID, userId: unassignedId }] });
     const assignedLogin = await request(app.getHttpServer()).post("/api/auth/login")
       .send({ username: `canvas.assigned.${assignedId.slice(0,8)}`, password: "NightyDemo!2026" }).expect(201);
     const assignedCanvas = await request(app.getHttpServer()).get(`/api/canvas/${date}`)
@@ -69,7 +72,7 @@ describe("daily canvas (e2e)", () => {
   });
 
   it("creates normalized entries, toggles one To-do, and snapshots edits", async () => {
-    const active = await prisma.shiftInstance.findFirstOrThrow({ where: { status: "ACTIVE" } });
+    const active = await prisma.shiftInstance.findFirstOrThrow({ where: { status: "ACTIVE", operationalDay: { teamId: SEED_TEAM_ID } } });
     const todo = await request(app.getHttpServer()).post(`/api/shift-instances/${active.id}/entries`)
       .set("Cookie", cookie).set("x-csrf-token", csrf)
       .send({ type: "TODO", editorDocument: doc("ignored title"), plainText: "client text", todoItems: [
@@ -95,7 +98,7 @@ describe("daily canvas (e2e)", () => {
   });
 
   it("rejects blank updates, unsupported nodes, and upcoming writes", async () => {
-    const active = await prisma.shiftInstance.findFirstOrThrow({ where: { status: "ACTIVE" } });
+    const active = await prisma.shiftInstance.findFirstOrThrow({ where: { status: "ACTIVE", operationalDay: { teamId: SEED_TEAM_ID } } });
     const upcoming = await prisma.shiftInstance.findFirstOrThrow({ where: { status: "UPCOMING" } });
     await request(app.getHttpServer()).post(`/api/shift-instances/${active.id}/entries`)
       .set("Cookie", cookie).set("x-csrf-token", csrf)

@@ -4,6 +4,7 @@ import { Roles } from "../common/decorators/roles.decorator";
 import { UserRole } from "../generated/prisma/enums";
 import type { AuditMetadata } from "../audit/audit.service";
 import { RetentionService } from "./retention.service";
+import { companyId } from "../common/tenancy";
 
 function metadata(request: Request): AuditMetadata {
   const requestId = request.header("x-request-id")?.slice(0, 128);
@@ -20,8 +21,8 @@ export class RetentionController {
   constructor(@Inject(RetentionService) private readonly retention: RetentionService) {}
 
   @Get("preview")
-  preview() { return this.retention.preview(); }
+  preview(@Req() request: Request) { return this.retention.preview(companyId(request)); }
 
   @Post("run")
-  run(@Req() request: Request) { return this.retention.run(request.auth!.user.id, metadata(request)); }
+  run(@Req() request: Request) { return this.retention.run(companyId(request), request.auth!.user.id, metadata(request)); }
 }

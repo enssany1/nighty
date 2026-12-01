@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Req } from "@nestjs/common";
+import { ParseUUIDPipe, Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Req } from "@nestjs/common";
 import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { CreateTagPostRequestDto, ReorderTagsRequestDto, SaveTagRequestDto, UpdateTagRequestDto } from "../common/dto/contracts";
-import { Roles } from "../common/decorators/roles.decorator";
-import { UserRole } from "../generated/prisma/enums";
+import { TeamAdmin } from "../common/decorators/roles.decorator";
+import { teamId } from "../common/tenancy";
 import { TagsService } from "./tags.service";
 
 @ApiTags("tags")
@@ -13,32 +13,37 @@ export class TagsController {
   constructor(@Inject(TagsService) private readonly tags: TagsService) {}
 
   @Get()
-  list() { return this.tags.list(); }
+  list(@Req() request: Request) { return this.tags.list(teamId(request)); }
 
-  @Roles(UserRole.ADMIN)
+  @TeamAdmin()
   @Post()
-  create(@Req() request: Request, @Body() body: SaveTagRequestDto) { return this.tags.create(request.auth!.user.id, body.name); }
+  create(@Req() request: Request, @Body() body: SaveTagRequestDto) { return this.tags.create(teamId(request), request.auth!.user.id, body.name); }
 
-  @Roles(UserRole.ADMIN)
+  @TeamAdmin()
   @Patch(":id")
   update(@Req() request: Request, @Param("id") id: string, @Body() body: UpdateTagRequestDto) {
-    return this.tags.update(request.auth!.user.id, id, body);
+    return this.tags.update(teamId(request), request.auth!.user.id, id, body);
   }
 
-  @Roles(UserRole.ADMIN)
+  @TeamAdmin()
   @Post("reorder")
-  reorder(@Req() request: Request, @Body() body: ReorderTagsRequestDto) { return this.tags.reorder(request.auth!.user.id, body.tagIds); }
+  reorder(@Req() request: Request, @Body() body: ReorderTagsRequestDto) { return this.tags.reorder(teamId(request), request.auth!.user.id, body.tagIds); }
 
-  @Roles(UserRole.ADMIN)
+  @TeamAdmin()
   @Delete(":id")
   @HttpCode(204)
-  delete(@Req() request: Request, @Param("id") id: string) { return this.tags.delete(request.auth!.user.id, id); }
+  delete(@Req() request: Request, @Param("id") id: string) { return this.tags.delete(teamId(request), request.auth!.user.id, id); }
 
   @Get(":id/posts")
-  posts(@Param("id") id: string) { return this.tags.posts(id); }
+  posts(@Req() request: Request, @Param("id") id: string) { return this.tags.posts(teamId(request), id); }
+
+  @Patch(":id/posts/:postId")
+  completePost(@Req() request: Request, @Param("id") id: string, @Param("postId", ParseUUIDPipe) postId: string, @Body() body: CreateTagPostRequestDto) {
+    return this.tags.completePost(teamId(request), id, postId, request.auth!.user.id, body.editorDocument);
+  }
 
   @Post(":id/posts")
   createPost(@Req() request: Request, @Param("id") id: string, @Body() body: CreateTagPostRequestDto) {
-    return this.tags.createPost(id, request.auth!.user.id, body.editorDocument);
+    return this.tags.createPost(teamId(request), id, request.auth!.user.id, body.editorDocument);
   }
 }

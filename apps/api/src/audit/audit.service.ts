@@ -10,6 +10,7 @@ export interface AuditMetadata {
 }
 
 export interface AuditWrite {
+  companyId?: string;
   actorUserId?: string;
   action: string;
   entityType: string;
@@ -25,6 +26,7 @@ export class AuditService {
 
   write(owner: Pick<Prisma.TransactionClient, "auditEvent">, input: AuditWrite) {
     return owner.auditEvent.create({ data: {
+      ...(input.companyId ? { companyId: input.companyId } : {}),
       ...(input.actorUserId ? { actorUserId: input.actorUserId } : {}),
       action: input.action,
       entityType: input.entityType,
@@ -35,7 +37,7 @@ export class AuditService {
     } });
   }
 
-  async list(query: { actorUserId?: string; action?: string; area?: string; from?: string; to?: string; take?: string }) {
+  async list(companyId: string, query: { actorUserId?: string; action?: string; area?: string; from?: string; to?: string; take?: string }) {
     const take = query.take === undefined ? 50 : Number(query.take);
     if (!Number.isInteger(take) || take < 1 || take > 100) throw new BadRequestException("take must be from 1 to 100");
     const from = query.from ? new Date(query.from) : undefined;
@@ -43,6 +45,7 @@ export class AuditService {
     if (from && Number.isNaN(from.getTime()) || to && Number.isNaN(to.getTime())) throw new BadRequestException("Invalid audit date filter");
     const items = await this.prisma.auditEvent.findMany({
       where: {
+        OR: [{ companyId }, { actor: { companyId } }],
         ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
         ...(query.action ? { action: query.action } : {}),
         ...(query.area ? { entityType: query.area } : {}),

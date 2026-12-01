@@ -1,4 +1,6 @@
-import { Controller, Get, Inject, Query } from "@nestjs/common";
+import { Controller, Get, Inject, Query, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { companyId } from "../common/tenancy";
 import { Roles } from "../common/decorators/roles.decorator";
 import { UserRole } from "../generated/prisma/enums";
 import { AuditService } from "./audit.service";
@@ -10,6 +12,7 @@ export class AuditController {
 
   @Get()
   list(
+    @Req() request: Request,
     @Query("user") actorUserId?: string,
     @Query("action") action?: string,
     @Query("area") area?: string,
@@ -17,7 +20,7 @@ export class AuditController {
     @Query("to") to?: string,
     @Query("take") take?: string,
   ) {
-    return this.audit.list({
+    return this.audit.list(companyId(request), {
       ...(actorUserId ? { actorUserId } : {}), ...(action ? { action } : {}), ...(area ? { area } : {}),
       ...(from ? { from } : {}), ...(to ? { to } : {}), ...(take ? { take } : {}),
     });

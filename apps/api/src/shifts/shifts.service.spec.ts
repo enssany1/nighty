@@ -11,7 +11,7 @@ describe("ShiftsService deletion lifecycle", () => {
       auditEvent: { create: jest.fn().mockResolvedValue({}) },
     };
     const service = new ShiftsService({ $transaction: jest.fn(async (callback) => callback(transaction)) } as never);
-    await expect(service.delete("admin", "redundant")).resolves.toEqual({ outcome: "DELETED", id: "redundant" });
+    await expect(service.delete("team", "admin", "redundant")).resolves.toEqual({ outcome: "DELETED", id: "redundant" });
     expect(transaction.shiftDefinition.delete).toHaveBeenCalledWith({ where: { id: "redundant" } });
     expect(transaction.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: "SHIFT_DELETED" }) }));
   });
@@ -23,7 +23,7 @@ describe("ShiftsService deletion lifecycle", () => {
       shiftAssignment: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) }, auditEvent: { create: jest.fn().mockResolvedValue({}) },
     };
     const service = new ShiftsService({ $transaction: jest.fn(async (callback) => callback(transaction)) } as never);
-    await expect(service.delete("admin", "redundant")).resolves.toEqual({ outcome: "DEACTIVATED", shift: inactive });
+    await expect(service.delete("team", "admin", "redundant")).resolves.toEqual({ outcome: "DEACTIVATED", shift: inactive });
     expect(transaction.shiftAssignment.deleteMany).toHaveBeenCalledWith({ where: { shiftDefinitionId: "redundant" } });
     expect(transaction.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: "SHIFT_DEACTIVATED" }) }));
   });

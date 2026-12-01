@@ -5,6 +5,7 @@ import { Roles } from "../common/decorators/roles.decorator";
 import { UserRole } from "../generated/prisma/enums";
 import type { AuditMetadata } from "../audit/audit.service";
 import { SettingsService } from "./settings.service";
+import { companyId } from "../common/tenancy";
 
 function metadata(request: Request): AuditMetadata {
   const requestId = request.header("x-request-id")?.slice(0, 128);
@@ -23,20 +24,20 @@ export class SettingsController {
   constructor(@Inject(SettingsService) private readonly settings: SettingsService) {}
 
   @Get()
-  getAll() { return this.settings.getAll(); }
+  getAll(@Req() request: Request) { return this.settings.getAll(companyId(request)); }
 
   @Patch("general")
   updateGeneral(@Req() request: Request, @Body() body: GeneralSettingsRequestDto) {
-    return this.settings.updateGeneral(request.auth!.user.id, body, metadata(request));
+    return this.settings.updateGeneral(companyId(request), request.auth!.user.id, body, metadata(request));
   }
 
   @Patch("security")
   updateSecurity(@Req() request: Request, @Body() body: SecuritySettingsRequestDto) {
-    return this.settings.updateSecurity(request.auth!.user.id, body, metadata(request));
+    return this.settings.updateSecurity(companyId(request), request.auth!.user.id, body, metadata(request));
   }
 
   @Patch("retention")
   updateRetention(@Req() request: Request, @Body() body: RetentionSettingsRequestDto) {
-    return this.settings.updateRetention(request.auth!.user.id, body, metadata(request));
+    return this.settings.updateRetention(companyId(request), request.auth!.user.id, body, metadata(request));
   }
 }

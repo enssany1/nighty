@@ -2,8 +2,8 @@ import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Req } from "
 import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { ReorderShiftsRequestDto, SaveShiftDefinitionRequestDto } from "../common/dto/contracts";
-import { Roles } from "../common/decorators/roles.decorator";
-import { UserRole } from "../generated/prisma/enums";
+import { TeamAdmin } from "../common/decorators/roles.decorator";
+import { teamId } from "../common/tenancy";
 import { OperationalDayService } from "../operations/operational-day.service";
 import { ShiftsService } from "./shifts.service";
 
@@ -14,30 +14,30 @@ export class ShiftsController {
   constructor(@Inject(ShiftsService) private readonly shifts: ShiftsService) {}
 
   @Get()
-  list() { return this.shifts.list(); }
+  list(@Req() request: Request) { return this.shifts.list(teamId(request)); }
 
-  @Roles(UserRole.ADMIN)
+  @TeamAdmin()
   @Post()
   create(@Req() request: Request, @Body() body: SaveShiftDefinitionRequestDto) {
-    return this.shifts.create(request.auth!.user.id, body);
+    return this.shifts.create(teamId(request), request.auth!.user.id, body);
   }
 
-  @Roles(UserRole.ADMIN)
+  @TeamAdmin()
   @Patch(":id")
   update(@Req() request: Request, @Param("id") id: string, @Body() body: SaveShiftDefinitionRequestDto) {
-    return this.shifts.update(request.auth!.user.id, id, body);
+    return this.shifts.update(teamId(request), request.auth!.user.id, id, body);
   }
 
-  @Roles(UserRole.ADMIN)
+  @TeamAdmin()
   @Post("reorder")
   reorder(@Req() request: Request, @Body() body: ReorderShiftsRequestDto) {
-    return this.shifts.reorder(request.auth!.user.id, body.shiftIds);
+    return this.shifts.reorder(teamId(request), request.auth!.user.id, body.shiftIds);
   }
 
-  @Roles(UserRole.ADMIN)
+  @TeamAdmin()
   @Delete(":id")
   delete(@Req() request: Request, @Param("id") id: string) {
-    return this.shifts.delete(request.auth!.user.id, id);
+    return this.shifts.delete(teamId(request), request.auth!.user.id, id);
   }
 }
 
@@ -48,9 +48,9 @@ export class OperationalDaysController {
   constructor(@Inject(OperationalDayService) private readonly days: OperationalDayService) {}
 
   @Get("current")
-  current() { return this.days.current(); }
+  current(@Req() request: Request) { return this.days.current(teamId(request)); }
 
-  @Roles(UserRole.ADMIN)
+  @TeamAdmin()
   @Post(":date/materialize")
-  materialize(@Param("date") date: string) { return this.days.materialize(date); }
+  materialize(@Req() request: Request, @Param("date") date: string) { return this.days.materialize(teamId(request), date); }
 }

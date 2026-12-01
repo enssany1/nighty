@@ -2,19 +2,22 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Nighty is an open-source, self-hosted shift handover workspace for a 24/7 operations team (NOC, SOC, IT service desk, control room). Each operational day is one scrollable canvas where every shift logs updates, to-do lists and follow-ups. Handover is a deliberate, manual action, and open Follow items carry over to the next shift exactly once, so nothing is lost between teams.
+Nighty is a free, open-source, self-hosted shift handover workspace for 24/7 operations teams (NOC, SOC, IT service desk, control room). Each operational day is one scrollable canvas where every shift logs updates, to-do lists and follow-ups. Handover is a deliberate, manual action, and open Follow items carry over to the next shift exactly once, so nothing is lost between teams.
 
 ![Daily canvas: earlier shifts collapsed, the current shift open with formatted entries](docs/screenshots/02-daily-canvas.png)
 
-## Live demo
+## Install on your own server
 
-**<https://www.envi.one/nighty/>**
+On a Linux server with Docker:
 
-| Username | Password |
-| --- | --- |
-| `admin` | `password1234` |
+```bash
+curl -fsSL https://raw.githubusercontent.com/enssany1/nighty/main/deploy/get.sh | sudo bash
+```
 
-This is a shared public test instance. Anything you enter is visible to other testers and may be reset at any time, so do not store real or sensitive information in it.
+The installer asks a few questions (company, owner, server name), downloads the ready-made Docker images
+(`ghcr.io/enssany1/nighty-api` and `ghcr.io/enssany1/nighty-web`), sets up HTTPS, starts Nighty, schedules daily
+backups and prints the owner's one-time password. Updates are one command: `sudo /opt/nighty/update.sh`.
+See [deploy/INSTALL.md](deploy/INSTALL.md) and [deploy/BACKUP-AND-UPDATES.md](deploy/BACKUP-AND-UPDATES.md).
 
 ## Screenshots
 
@@ -37,9 +40,15 @@ This is a shared public test instance. Anything you enter is visible to other te
 - **Flexible schedules** – shifts may overlap, but the active schedule must cover all 24 hours with no gap.
 - **Tag whiteboards** – shared reference boards (for example `#issues`, `#maintenance`) with pasted images and file attachments.
 - **Search** across entries and whiteboards (`Ctrl K`).
-- **Administration** – users and roles, shift definitions, tags, security settings, retention and an immutable audit log.
-- **Security** – server-side sessions in HTTP-only cookies, CSRF protection, Argon2id password hashing and 30-minute idle expiry.
-- **Retention** – 365 days by default; cleanup runs only after an administrator previews and confirms it.
+- **Many teams** – a company with as many teams as it needs; people switch between their teams in the sidebar. Company roles Owner, Administrator and Member; team roles Lead, Member and Viewer. PostgreSQL row-level security keeps companies apart.
+- **Reports** – open Follows and handover activity, on screen and as Excel or PDF downloads.
+- **Notifications** – handover summaries and a daily reminder of old Follows, to a Microsoft Teams channel and by email.
+- **Single sign-on** – Microsoft Entra ID, Google Workspace or any OpenID Connect provider, per company.
+- **Branding** – company name, accent colour and logo.
+- **Self-hosting** – one-command install with Docker, HTTPS, daily backups, restore, and updates that roll back by themselves; owners can download all their data as a ZIP.
+- **Administration** – users, teams and roles, shift definitions, tags, password and lockout rules, retention and an immutable audit log.
+- **Security** – server-side sessions in HTTP-only cookies, CSRF protection, Argon2id password hashing, 30-minute idle expiry, company password rules, sign-in lockout and forced change of temporary passwords; stored secrets are encrypted.
+- **Retention** – 365 days by default; cleanup can be previewed and run by an administrator, or run automatically once a day.
 - **Responsive** – works on desktop, tablet and phone.
 
 ## Tech stack
@@ -50,7 +59,9 @@ This is a shared public test instance. Anything you enter is visible to other te
 - **Packaging:** Docker Compose (Nginx web proxy, API, PostgreSQL), with backup and restore scripts
 - **Tests:** Jest, Vitest and Playwright
 
-## Local access
+## Development
+
+### Run from source
 
 Prerequisites: Docker Desktop and Docker Compose.
 
@@ -60,7 +71,7 @@ $env:BOOTSTRAP_ADMIN_PASSWORD = "choose-a-unique-12-character-password"
 docker compose up -d --build
 ```
 
-Open [http://localhost:8088](http://localhost:8088). Database migrations run automatically. On an empty database only, the bootstrap variables create the first administrator, the approved Morning/Evening/Night 24-hour schedule, and today's operational day. Remove the bootstrap password from the shell after the first successful login.
+Open [http://localhost:8088](http://localhost:8088). Database migrations run automatically. On an empty database only, the bootstrap variables create the company, its first team, the first administrator (company Owner and team Lead), the approved Morning/Evening/Night 24-hour schedule, and today's operational day. Optional `BOOTSTRAP_COMPANY_NAME`, `BOOTSTRAP_TEAM_NAME` and `BOOTSTRAP_TIMEZONE` name them. Remove the bootstrap password from the shell after the first successful login.
 
 The checked-in development database seed is optional and never runs in production:
 
@@ -104,7 +115,8 @@ Production deployment, health checks, backup, restore, security, and troubleshoo
 | `apps/api` | NestJS API, Prisma schema and migrations |
 | `apps/web` | React single-page application |
 | `packages/api-client` | TypeScript client generated from the OpenAPI contract |
-| `docker`, `compose*.yaml` | Container images and Compose overlays |
+| `deploy` | Self-host installer, updates, backup and restore |
+| `docker`, `compose*.yaml` | Container images and Compose files for development |
 | `scripts` | Bootstrap, backup and restore scripts |
 | `docs` | Operations guide, approved product design and implementation records |
 | `orchestration` | Records and tooling from the AI-assisted build workflow used to develop Nighty |

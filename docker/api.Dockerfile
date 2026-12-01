@@ -18,7 +18,11 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 COPY packages/test-fixtures/package.json packages/test-fixtures/package.json
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+# Only the API's production packages, and only the PostgreSQL query engine: keeps the image (and the
+# on-premise package) smaller. The Prisma CLI stays, for migrations at start-up.
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund -w @nighty/api \
+ && find node_modules/@prisma/client/runtime \( -name '*.mysql.*' -o -name '*.sqlite.*' -o -name '*.sqlserver.*' -o -name '*.cockroachdb.*' \) -delete \
+ && npm cache clean --force
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY apps/api/prisma apps/api/prisma
 COPY apps/api/prisma7.config.ts apps/api/prisma7.config.ts

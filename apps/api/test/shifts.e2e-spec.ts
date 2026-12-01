@@ -4,6 +4,7 @@ import { Test } from "@nestjs/testing";
 import { ValidationPipe, type INestApplication } from "@nestjs/common";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/database/prisma.service";
+import { SEED_COMPANY_ID, SEED_TEAM_ID } from "./support/seed";
 
 describe("shift schedules (e2e)", () => {
   let app: INestApplication;
@@ -108,7 +109,7 @@ describe("shift schedules (e2e)", () => {
     const date = new Date(Date.UTC(2250, 0, 1 + Math.floor(Math.random() * 10000)));
     const day = await prisma.operationalDay.create({
       data: {
-        operationalDate: date, boundaryMinute: 0,
+        teamId: SEED_TEAM_ID, operationalDate: date, boundaryMinute: 0,
         shiftInstances: { create: { definitionId: created.body.id, nameSnapshot: created.body.name, startMinuteSnapshot: 0, endMinuteSnapshot: 720, positionSnapshot: 1 } },
       },
     });

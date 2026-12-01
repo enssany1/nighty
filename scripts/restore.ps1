@@ -29,7 +29,7 @@ if ($LASTEXITCODE -ne 0) { throw "Could not stop Nighty application services" }
 try {
   & docker @compose cp (Join-Path $backup "database.dump") "postgres:/tmp/nighty-restore.dump"
   if ($LASTEXITCODE -ne 0) { throw "Could not stage database backup" }
-  & docker @compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner /tmp/nighty-restore.dump'
+  & docker @compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-privileges /tmp/nighty-restore.dump'
   if ($LASTEXITCODE -ne 0) { throw "Database restore failed" }
   $volumeMount = "${backup}:/restore:ro"
   & docker @compose run --rm --no-deps --entrypoint sh --volume $volumeMount api -c 'find /data/attachments -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -xzf /restore/attachments.tar.gz -C /data'

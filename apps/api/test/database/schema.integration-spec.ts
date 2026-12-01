@@ -45,12 +45,12 @@ describe("Nighty database ownership", () => {
 
       const firstUser = randomUUID();
       await client.query(
-        'INSERT INTO "User" ("id","username","displayName","passwordHash","role","status","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,NOW())',
+        `INSERT INTO "User" ("id","companyId","username","displayName","passwordHash","role","status","updatedAt") VALUES ($1,'00000000-0000-4000-8000-000000000601',$2,$3,$4,$5,$6,NOW())`,
         [firstUser, "constraint-user", "Constraint User", "hash", "OPERATOR", "ACTIVE"],
       );
       await expectConstraint(
         "duplicate_user",
-          'INSERT INTO "User" ("id","username","displayName","passwordHash","role","status","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,NOW())',
+          `INSERT INTO "User" ("id","companyId","username","displayName","passwordHash","role","status","updatedAt") VALUES ($1,'00000000-0000-4000-8000-000000000601',$2,$3,$4,$5,$6,NOW())`,
           [randomUUID(), "constraint-user", "Duplicate", "hash", "OPERATOR", "ACTIVE"],
         "23505",
       );
@@ -68,29 +68,29 @@ describe("Nighty database ownership", () => {
 
       await expectConstraint(
         "invalid_shift",
-          'INSERT INTO "ShiftDefinition" ("id","name","startMinute","endMinute","position","updatedAt") VALUES ($1,$2,$3,$4,$5,NOW())',
+          `INSERT INTO "ShiftDefinition" ("id","teamId","name","startMinute","endMinute","position","updatedAt") VALUES ($1,'00000000-0000-4000-8000-000000000611',$2,$3,$4,$5,NOW())`,
           [randomUUID(), "Invalid", 1_440, 60, 99],
         "23514",
       );
 
       await client.query(
-        'INSERT INTO "ShiftDefinition" ("id","name","startMinute","endMinute","position","updatedAt") VALUES ($1,$2,$3,$4,$5,NOW())',
+        `INSERT INTO "ShiftDefinition" ("id","teamId","name","startMinute","endMinute","position","updatedAt") VALUES ($1,'00000000-0000-4000-8000-000000000611',$2,$3,$4,$5,NOW())`,
         [randomUUID(), "Position One", 60, 120, 98],
       );
       await expectConstraint(
         "duplicate_shift_position",
-        'INSERT INTO "ShiftDefinition" ("id","name","startMinute","endMinute","position","updatedAt") VALUES ($1,$2,$3,$4,$5,NOW())',
+        `INSERT INTO "ShiftDefinition" ("id","teamId","name","startMinute","endMinute","position","updatedAt") VALUES ($1,'00000000-0000-4000-8000-000000000611',$2,$3,$4,$5,NOW())`,
         [randomUUID(), "Position Two", 120, 180, 98],
         "23505",
       );
 
       await client.query(
-        'INSERT INTO "Tag" ("id","name","position","updatedAt") VALUES ($1,$2,$3,NOW())',
+        `INSERT INTO "Tag" ("id","teamId","name","position","updatedAt") VALUES ($1,'00000000-0000-4000-8000-000000000611',$2,$3,NOW())`,
         [randomUUID(), "constraint-tag", 98],
       );
       await expectConstraint(
         "duplicate_tag_name",
-        'INSERT INTO "Tag" ("id","name","position","updatedAt") VALUES ($1,$2,$3,NOW())',
+        `INSERT INTO "Tag" ("id","teamId","name","position","updatedAt") VALUES ($1,'00000000-0000-4000-8000-000000000611',$2,$3,NOW())`,
         [randomUUID(), "constraint-tag", 99],
         "23505",
       );
@@ -123,11 +123,11 @@ describe("Nighty database ownership", () => {
       const definitionId = randomUUID();
       const dayId = randomUUID();
       await client.query(
-        'INSERT INTO "ShiftDefinition" ("id","name","startMinute","endMinute","position","updatedAt") VALUES ($1,$2,$3,$4,$5,NOW())',
+        `INSERT INTO "ShiftDefinition" ("id","teamId","name","startMinute","endMinute","position","updatedAt") VALUES ($1,'00000000-0000-4000-8000-000000000611',$2,$3,$4,$5,NOW())`,
         [definitionId, "Historical", 0, 480, 99],
       );
       await client.query(
-        'INSERT INTO "OperationalDay" ("id","operationalDate","boundaryMinute") VALUES ($1,$2,$3)',
+        `INSERT INTO "OperationalDay" ("id","teamId","operationalDate","boundaryMinute") VALUES ($1,'00000000-0000-4000-8000-000000000611',$2,$3)`,
         [dayId, "2026-12-01", 0],
       );
       await client.query(
@@ -137,6 +137,42 @@ describe("Nighty database ownership", () => {
       await expect(
         client.query('DELETE FROM "ShiftDefinition" WHERE "id" = $1', [definitionId]),
       ).rejects.toMatchObject({ code: "23503" });
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  });
+
+  it("allows one active shift per team, not one per installation", async () => {
+    const client = await pool.connect();
+    await client.query("BEGIN");
+    try {
+      const teamId = randomUUID();
+      const definitionId = randomUUID();
+      const dayId = randomUUID();
+      await client.query(
+        `INSERT INTO "Team" ("id","companyId","name","updatedAt") VALUES ($1,'00000000-0000-4000-8000-000000000601',$2,NOW())`,
+        [teamId, "Constraint team"],
+      );
+      await client.query(
+        'INSERT INTO "ShiftDefinition" ("id","teamId","name","startMinute","endMinute","position","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,NOW())',
+        [definitionId, teamId, "All day", 0, 1439, 1],
+      );
+      await client.query(
+        'INSERT INTO "OperationalDay" ("id","teamId","operationalDate","boundaryMinute") VALUES ($1,$2,$3,$4)',
+        [dayId, teamId, "2026-12-01", 0],
+      );
+      const insert = 'INSERT INTO "ShiftInstance" ("id","operationalDayId","definitionId","nameSnapshot","startMinuteSnapshot","endMinuteSnapshot","positionSnapshot","status","openedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW()) RETURNING "teamId"';
+      const first = await client.query<{ teamId: string }>(insert, [randomUUID(), dayId, definitionId, "All day", 0, 1439, 1, "ACTIVE"]);
+      expect(first.rows[0]?.teamId).toBe(teamId);
+      await client.query("SAVEPOINT second_active");
+      await expect(client.query(insert, [randomUUID(), dayId, definitionId, "Again", 0, 1439, 2, "ACTIVE"])).rejects.toMatchObject({ code: "23505" });
+      await client.query("ROLLBACK TO SAVEPOINT second_active");
+      const perTeam = await client.query<{ teamId: string; count: string }>(
+        'SELECT "teamId", count(*)::text AS count FROM "ShiftInstance" WHERE "status" = \'ACTIVE\' GROUP BY "teamId"',
+      );
+      expect(perTeam.rows.length).toBeGreaterThanOrEqual(2);
+      expect(perTeam.rows.every((row) => row.count === "1")).toBe(true);
     } finally {
       await client.query("ROLLBACK");
       client.release();

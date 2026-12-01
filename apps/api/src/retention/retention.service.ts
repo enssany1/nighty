@@ -33,23 +33,24 @@ export class RetentionService {
     @Inject(RETENTION_FILE_DELETE) private readonly deleteFile: DeleteFile,
   ) {}
 
-  private async policy() {
-    const settings = await this.settings.getAll();
+  private async policy(companyId: string) {
+    const settings = await this.settings.getAll(companyId);
     return { retentionDays: settings.retention.retentionDays, cutoff: retentionCutoff(new Date(), settings.retention.retentionDays) };
   }
 
-  async preview() {
-    const policy = await this.policy();
-    const eligibleOperationalDays = await this.prisma.operationalDay.count({ where: { operationalDate: { lt: policy.cutoff } } });
-    const eligibleEntries = await this.prisma.entry.count({ where: { shiftInstance: { operationalDay: { operationalDate: { lt: policy.cutoff } } } } });
-    const eligibleAttachments = await this.prisma.attachment.count({ where: { entry: { shiftInstance: { operationalDay: { operationalDate: { lt: policy.cutoff } } } } } });
+  async preview(companyId: string) {
+    const policy = await this.policy(companyId);
+    const day = { operationalDate: { lt: policy.cutoff }, team: { companyId } };
+    const eligibleOperationalDays = await this.prisma.operationalDay.count({ where: day });
+    const eligibleEntries = await this.prisma.entry.count({ where: { shiftInstance: { operationalDay: day } } });
+    const eligibleAttachments = await this.prisma.attachment.count({ where: { entry: { shiftInstance: { operationalDay: day } } } });
     return { ...policy, cutoff: policy.cutoff.toISOString().slice(0, 10), eligibleOperationalDays, eligibleEntries, eligibleAttachments, permanentDeletion: true };
   }
 
-  async run(actorUserId: string, metadata: AuditMetadata) {
-    const policy = await this.policy();
+  async run(companyId: string, actorUserId: string | null, metadata: AuditMetadata, automatic = false) {
+    const policy = await this.policy(companyId);
     const candidates = await this.prisma.operationalDay.findMany({
-      where: { operationalDate: { lt: policy.cutoff } }, orderBy: { operationalDate: "asc" }, take: 100,
+      where: { operationalDate: { lt: policy.cutoff }, team: { companyId } }, orderBy: { operationalDate: "asc" }, take: 100,
     });
     const result = { eligible: candidates.length, deleted: 0, failed: 0, failures: [] as Array<{ operationalDayId: string; reason: string }> };
     for (const day of candidates) {
@@ -61,7 +62,7 @@ export class RetentionService {
       }
     }
     await this.audit.write(this.prisma, {
-      actorUserId, action: "RETENTION_RUN", entityType: "Retention", entityId: randomUUID(),
+      companyId, ...(actorUserId ? { actorUserId } : {}), action: automatic ? "RETENTION_AUTOMATIC_RUN" : "RETENTION_RUN", entityType: "Retention", entityId: randomUUID(),
       after: { cutoff: policy.cutoff.toISOString(), ...result } as Prisma.InputJsonValue, metadata,
     });
     return result;

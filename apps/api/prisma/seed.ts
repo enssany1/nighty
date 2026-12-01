@@ -14,6 +14,8 @@ const prisma = new PrismaClient({
 });
 
 const ids = {
+  company: "00000000-0000-4000-8000-000000000601",
+  team: "00000000-0000-4000-8000-000000000611",
   aisha: "00000000-0000-4000-8000-000000000001",
   marcus: "00000000-0000-4000-8000-000000000002",
   daniel: "00000000-0000-4000-8000-000000000003",
@@ -43,21 +45,33 @@ async function main(): Promise<void> {
   });
 
   await prisma.$transaction(async (tx) => {
+  await tx.company.upsert({ where: { id: ids.company }, create: { id: ids.company, name: "Demo Bank" }, update: {} });
+  await tx.team.upsert({ where: { id: ids.team }, create: { id: ids.team, companyId: ids.company, name: "Operations", timezone: "Asia/Muscat" }, update: {} });
   await tx.user.createMany({
     data: [
-      { id: ids.aisha, username: "aisha", displayName: "Aisha Rahman", passwordHash, role: "ADMIN" },
-      { id: ids.marcus, username: "marcus", displayName: "Marcus Lee", passwordHash, role: "OPERATOR" },
-      { id: ids.daniel, username: "daniel", displayName: "Daniel Wong", passwordHash, role: "OPERATOR" },
-      { id: ids.ethan, username: "ethan", displayName: "Ethan Park", passwordHash, role: "OPERATOR" }
+      { id: ids.aisha, username: "aisha", displayName: "Aisha Rahman", passwordHash, role: "OWNER", companyId: ids.company },
+      { id: ids.marcus, username: "marcus", displayName: "Marcus Lee", passwordHash, role: "OPERATOR", companyId: ids.company },
+      { id: ids.daniel, username: "daniel", displayName: "Daniel Wong", passwordHash, role: "OPERATOR", companyId: ids.company },
+      { id: ids.ethan, username: "ethan", displayName: "Ethan Park", passwordHash, role: "OPERATOR", companyId: ids.company }
+    ],
+    skipDuplicates: true
+  });
+
+  await tx.teamMembership.createMany({
+    data: [
+      { teamId: ids.team, userId: ids.aisha, role: "LEAD" },
+      { teamId: ids.team, userId: ids.marcus, role: "MEMBER" },
+      { teamId: ids.team, userId: ids.daniel, role: "MEMBER" },
+      { teamId: ids.team, userId: ids.ethan, role: "MEMBER" }
     ],
     skipDuplicates: true
   });
 
   await tx.shiftDefinition.createMany({
     data: [
-      { id: ids.morning, name: "Morning", startMinute: 420, endMinute: 900, position: 1 },
-      { id: ids.evening, name: "Evening", startMinute: 900, endMinute: 1_380, position: 2 },
-      { id: ids.night, name: "Night", startMinute: 1_380, endMinute: 420, position: 3 }
+      { id: ids.morning, teamId: ids.team, name: "Morning", startMinute: 420, endMinute: 900, position: 1 },
+      { id: ids.evening, teamId: ids.team, name: "Evening", startMinute: 900, endMinute: 1_380, position: 2 },
+      { id: ids.night, teamId: ids.team, name: "Night", startMinute: 1_380, endMinute: 420, position: 3 }
     ],
     skipDuplicates: true
   });
@@ -76,6 +90,7 @@ async function main(): Promise<void> {
     where: { id: ids.day },
     create: {
       id: ids.day,
+      teamId: ids.team,
       operationalDate: new Date("2026-11-13T00:00:00.000Z"),
       boundaryMinute: 420
     },
@@ -93,9 +108,9 @@ async function main(): Promise<void> {
 
   await tx.tag.createMany({
     data: [
-      { id: ids.handoverTag, name: "handover", position: 1 },
-      { id: ids.issuesTag, name: "issues", position: 2 },
-      { id: ids.maintenanceTag, name: "maintenance", position: 3 }
+      { id: ids.handoverTag, teamId: ids.team, name: "handover", position: 1 },
+      { id: ids.issuesTag, teamId: ids.team, name: "issues", position: 2 },
+      { id: ids.maintenanceTag, teamId: ids.team, name: "maintenance", position: 3 }
     ],
     skipDuplicates: true
   });

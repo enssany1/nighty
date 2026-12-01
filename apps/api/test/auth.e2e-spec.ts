@@ -7,6 +7,7 @@ import { AppModule } from "../src/app.module";
 import { Roles } from "../src/common/decorators/roles.decorator";
 import { PrismaService } from "../src/database/prisma.service";
 import { UserRole } from "../src/generated/prisma/enums";
+import { SEED_COMPANY_ID, SEED_TEAM_ID } from "./support/seed";
 
 @Controller("admin-check")
 class AdminProbeController {
@@ -31,7 +32,7 @@ describe("authentication (e2e)", () => {
     await prisma.user.upsert({
       where: { username },
       update: { status: "ACTIVE", role: "ADMIN", passwordHash: await argon2.hash(password) },
-      create: { username, displayName: "Auth E2E", status: "ACTIVE", role: "ADMIN", passwordHash: await argon2.hash(password) },
+      create: { companyId: SEED_COMPANY_ID, username, displayName: "Auth E2E", status: "ACTIVE", role: "ADMIN", passwordHash: await argon2.hash(password) },
     });
   });
 

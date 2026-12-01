@@ -8,6 +8,7 @@ import { ValidationPipe, type INestApplication } from "@nestjs/common";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/database/prisma.service";
 import { RETENTION_FILE_DELETE } from "../src/retention/retention.service";
+import { SEED_COMPANY_ID, SEED_TEAM_ID } from "./support/seed";
 
 describe("retention file failure and retry (integration)", () => {
   let app: INestApplication;
@@ -34,7 +35,7 @@ describe("retention file failure and retry (integration)", () => {
     const definition = await prisma.shiftDefinition.findFirstOrThrow({ orderBy: { position: "asc" } });
     const day = await prisma.operationalDay.create({
       data: {
-        operationalDate: new Date("2020-01-01T00:00:00.000Z"), boundaryMinute: definition.startMinute,
+        teamId: SEED_TEAM_ID, operationalDate: new Date("2020-01-01T00:00:00.000Z"), boundaryMinute: definition.startMinute,
         shiftInstances: { create: {
           definitionId: definition.id, nameSnapshot: definition.name, startMinuteSnapshot: definition.startMinute,
           endMinuteSnapshot: definition.endMinute, positionSnapshot: 99, status: "UPCOMING",

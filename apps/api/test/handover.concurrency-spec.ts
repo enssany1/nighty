@@ -4,6 +4,7 @@ import { Test } from "@nestjs/testing";
 import { ValidationPipe, type INestApplication } from "@nestjs/common";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/database/prisma.service";
+import { SEED_COMPANY_ID, SEED_TEAM_ID } from "./support/seed";
 
 describe("manual Handover concurrency", () => {
   let app: INestApplication;
@@ -28,14 +29,14 @@ describe("manual Handover concurrency", () => {
     const active = await prisma.shiftInstance.findFirstOrThrow({ where: { status: "ACTIVE" } });
     originalActive = { id: active.id, status: "ACTIVE", openedAt: active.openedAt!, closedAt: null, version: active.version };
     let baseDate = new Date(Date.UTC(2200, 0, 1 + Math.floor(Math.random() * 20000)));
-    while (await prisma.operationalDay.findUnique({ where: { operationalDate: baseDate } })) baseDate = new Date(baseDate.getTime() + 2 * 86_400_000);
+    while (await prisma.operationalDay.findUnique({ where: { teamId_operationalDate: { teamId: SEED_TEAM_ID, operationalDate: baseDate } } })) baseDate = new Date(baseDate.getTime() + 2 * 86_400_000);
     const tomorrow = new Date(baseDate.getTime() + 86_400_000);
     const fixtureOpenedAt = new Date(Date.now() - 60_000);
     const fixture = await prisma.$transaction(async (tx) => {
       await tx.shiftInstance.update({ where: { id: active.id }, data: { status: "UPCOMING", openedAt: null, closedAt: null } });
       const day = await tx.operationalDay.create({
         data: {
-          operationalDate: baseDate, boundaryMinute: definitions[0]!.startMinute,
+          teamId: SEED_TEAM_ID, operationalDate: baseDate, boundaryMinute: definitions[0]!.startMinute,
           shiftInstances: { create: definitions.map((definition, index) => ({
             definitionId: definition.id, nameSnapshot: `Handover fixture ${index + 1}`,
             startMinuteSnapshot: definition.startMinute, endMinuteSnapshot: definition.endMinute,
@@ -47,7 +48,7 @@ describe("manual Handover concurrency", () => {
       });
       const rollover = await tx.operationalDay.create({
         data: {
-          operationalDate: tomorrow, boundaryMinute: definitions[0]!.startMinute,
+          teamId: SEED_TEAM_ID, operationalDate: tomorrow, boundaryMinute: definitions[0]!.startMinute,
           shiftInstances: { create: {
             definitionId: definitions[0]!.id, nameSnapshot: "Handover rollover fixture",
             startMinuteSnapshot: definitions[0]!.startMinute, endMinuteSnapshot: definitions[0]!.endMinute,

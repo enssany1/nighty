@@ -3,6 +3,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request, Response } from "express";
 import { memoryStorage, MulterError } from "multer";
 import { AttachmentsService, MAX_ATTACHMENT_BYTES } from "./attachments.service";
+import { companyId, teamId } from "../common/tenancy";
 
 @Catch(MulterError)
 class UploadExceptionFilter implements ExceptionFilter {
@@ -29,13 +30,14 @@ export class AttachmentsController {
       parentId: body.parentId ?? "",
       disposition: body.disposition ?? "",
       userId: request.auth!.user.id,
-      role: request.auth!.user.role,
+      role: request.auth!.writerRole,
+      teamId: teamId(request),
     });
   }
 
   @Get(":id/download")
-  async download(@Param("id") id: string, @Res() response: Response): Promise<void> {
-    const { attachment, data } = await this.attachments.download(id);
+  async download(@Req() request: Request, @Param("id") id: string, @Res() response: Response): Promise<void> {
+    const { attachment, data } = await this.attachments.download(id, { teamId: teamId(request), companyId: companyId(request), companyAdmin: request.auth!.companyAdmin });
     response.setHeader("Content-Type", attachment.mimeType);
     response.setHeader("Content-Length", data.length);
     response.setHeader("Content-Disposition", `${attachment.disposition === "INLINE" ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(attachment.originalName)}`);

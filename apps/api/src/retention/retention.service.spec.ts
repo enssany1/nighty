@@ -17,7 +17,7 @@ describe("retention boundary", () => {
     const deleteFile = jest.fn();
     const service = new RetentionService(prisma as never, settings as never, audit as never, deleteFile);
 
-    const result = await service.run("admin-id", {});
+    const result = await service.run("company", "admin-id", {});
 
     expect(result.failed).toBe(1);
     expect(deleteFile).not.toHaveBeenCalled();

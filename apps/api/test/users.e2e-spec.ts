@@ -63,7 +63,7 @@ describe("users administration (e2e)", () => {
 
   it("rejects deleting the last active administrator through DELETE", async () => {
     const aisha = await prisma.user.findUniqueOrThrow({ where: { username: "aisha" } });
-    expect(await prisma.user.count({ where: { role: "ADMIN", status: "ACTIVE" } })).toBe(1);
+    expect(await prisma.user.count({ where: { role: { in: ["OWNER", "ADMIN"] }, status: "ACTIVE" } })).toBe(1);
     await request(app.getHttpServer()).delete(`/api/users/${aisha.id}`)
       .set("Cookie", cookie).set("x-csrf-token", csrf).expect(400);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: aisha.id } })).status).toBe("ACTIVE");

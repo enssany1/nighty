@@ -1,0 +1,104 @@
+name: Release
+
+# Push a tag such as v2.0.0 (matching the VERSION file) to publish the Docker images to GitHub's container
+# registry, test the self-host installer against them, and create the GitHub release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$version" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match VERSION ($version)" && exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SOURCE: https://github.com/${{ github.repository }}
+        run: |
+          for app in api web; do
+            image="ghcr.io/enssany1/nighty-$app"
+            args=(); [ "$app" = web ] && args=(--build-arg VITE_BASE_PATH=/)
+            docker build -f "docker/$app.Dockerfile" "${args[@]}" \
+              --label "org.opencontainers.image.source=$SOURCE" --label "org.opencontainers.image.licenses=MIT" \
+              --label "org.opencontainers.image.version=$VERSION" -t "$image:$VERSION" -t "$image:latest" .
+            docker push "$image:$VERSION"
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then docker push "$image:latest"; fi
+          done
+
+  install-test:
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.images.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install
+        run: |
+          sudo NIGHTY_COMPANY="CI Company" NIGHTY_ADMIN_USER=owner NIGHTY_ADMIN_NAME="CI Owner" NIGHTY_HOSTNAME=localhost \
+               NIGHTY_HTTPS_PORT=8443 NIGHTY_HTTP_PORT=8080 ./deploy/install.sh --yes | tee install.log
+          grep -q "Nighty $VERSION is installed and running" install.log
+          sudo grep -q '^NIGHTY_IMAGE_PREFIX=local/' /opt/nighty/.env && echo "Built locally instead of pulling" && exit 1 || true
+      - name: Check the running installation
+        run: |
+          curl -kfsS https://localhost:8443/api/health/ready | tee ready.json
+          grep -q '"rowLevelSecurity":true' ready.json
+          curl -fsS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://localhost:8080/ | grep -q "^301 https://localhost:8443/"
+          password="$(grep 'One-time password:' install.log | awk '{print $3}')"
+          curl -kfsS -H 'content-type: application/json' -d "{\"username\":\"owner\",\"password\":\"$password\"}" https://localhost:8443/api/auth/login > login.json
+          node -e 'const s=require("./login.json"); if(!s.mustChangePassword||s.company.name!=="CI Company") { console.error(s); process.exit(1); }'
+          sudo grep -q '^BOOTSTRAP_ADMIN_PASSWORD=$' /opt/nighty/.env
+      - name: Backup, update and restore
+        run: |
+          sudo /opt/nighty/backup.sh
+          sudo /opt/nighty/update.sh --force --from "$PWD"
+          curl -kfsS https://localhost:8443/api/health/ready
+          latest="$(sudo bash -c 'ls -1d /opt/nighty/backups/20*Z' | tail -1)"
+          sudo /opt/nighty/restore.sh --yes "$latest"
+          curl -kfsS https://localhost:8443/api/health/ready
+      - name: Logs on failure
+        if: failure()
+        run: cd /opt/nighty && sudo docker compose logs --tail 200 || true
+
+  release:
+    needs: [images, install-test]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.images.outputs.version }}
+        run: |
+          gh release create "v$VERSION" --title "Nighty $VERSION" --notes "Install on a Linux server with Docker:
+
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/deploy/get.sh | sudo bash
+          \`\`\`
+
+          Images: \`ghcr.io/enssany1/nighty-api:$VERSION\` and \`ghcr.io/enssany1/nighty-web:$VERSION\`. See deploy/INSTALL.md."

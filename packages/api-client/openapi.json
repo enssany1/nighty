@@ -93,12 +93,50 @@
         }
       }
     },
+    "/api/auth/team": {
+      "post": {
+        "operationId": "AuthController_switchTeam",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
     "/api/auth/logout": {
       "post": {
         "operationId": "AuthController_logout",
         "parameters": [],
         "responses": {
           "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/auth/password-rules": {
+      "get": {
+        "operationId": "AuthController_passwordRules",
+        "parameters": [],
+        "responses": {
+          "200": {
             "description": ""
           }
         },
@@ -129,6 +167,84 @@
         "tags": [
           "authentication"
         ]
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "operationId": "SettingsController_getAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/settings/general": {
+      "patch": {
+        "operationId": "SettingsController_updateGeneral",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/settings/security": {
+      "patch": {
+        "operationId": "SettingsController_updateSecurity",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/settings/retention": {
+      "patch": {
+        "operationId": "SettingsController_updateRetention",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/audit": {
+      "get": {
+        "operationId": "audit_list",
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventResponseDto"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/users": {
@@ -222,6 +338,25 @@
     "/api/users/{id}/reset-password": {
       "post": {
         "operationId": "UsersController_resetPassword",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/{id}/unlock": {
+      "post": {
+        "operationId": "UsersController_unlock",
         "parameters": [],
         "responses": {
           "201": {
@@ -584,6 +719,116 @@
         ]
       }
     },
+    "/api/teams/{teamId}/notifications": {
+      "get": {
+        "operationId": "NotificationsController_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "operationId": "NotificationsController_update",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/teams/{teamId}/notifications/teams-webhook": {
+      "put": {
+        "operationId": "NotificationsController_setWebhook",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      },
+      "delete": {
+        "operationId": "NotificationsController_removeWebhook",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/teams/{teamId}/notifications/test": {
+      "post": {
+        "operationId": "NotificationsController_test",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/teams/{teamId}/notifications/log": {
+      "get": {
+        "operationId": "NotificationsController_log",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/tags": {
       "get": {
         "operationId": "tags_list",
@@ -727,6 +972,25 @@
         ]
       }
     },
+    "/api/tags/{id}/posts/{postId}": {
+      "patch": {
+        "operationId": "TagsController_completePost",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "tags"
+        ]
+      }
+    },
     "/api/attachments": {
       "post": {
         "operationId": "attachments_create",
@@ -760,84 +1024,6 @@
         },
         "tags": [
           "Attachments"
-        ]
-      }
-    },
-    "/api/audit": {
-      "get": {
-        "operationId": "audit_list",
-        "security": [
-          {
-            "nighty_session": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuditEventResponseDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/settings": {
-      "get": {
-        "operationId": "SettingsController_getAll",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Settings"
-        ]
-      }
-    },
-    "/api/settings/general": {
-      "patch": {
-        "operationId": "SettingsController_updateGeneral",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Settings"
-        ]
-      }
-    },
-    "/api/settings/security": {
-      "patch": {
-        "operationId": "SettingsController_updateSecurity",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Settings"
-        ]
-      }
-    },
-    "/api/settings/retention": {
-      "patch": {
-        "operationId": "SettingsController_updateRetention",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Settings"
         ]
       }
     },
@@ -888,6 +1074,491 @@
         },
         "tags": [
           "Retention"
+        ]
+      }
+    },
+    "/api/teams": {
+      "get": {
+        "operationId": "TeamsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "teams"
+        ]
+      },
+      "post": {
+        "operationId": "TeamsController_create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/teams/{id}": {
+      "patch": {
+        "operationId": "TeamsController_update",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/teams/{id}/members": {
+      "get": {
+        "operationId": "TeamsController_members",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/teams/{id}/candidates": {
+      "get": {
+        "operationId": "TeamsController_candidates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/teams/{id}/members/{userId}": {
+      "put": {
+        "operationId": "TeamsController_setMember",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "teams"
+        ]
+      },
+      "delete": {
+        "operationId": "TeamsController_removeMember",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/branding/public": {
+      "get": {
+        "operationId": "BrandingController_publicBranding",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "branding"
+        ]
+      }
+    },
+    "/api/branding/public/logo": {
+      "get": {
+        "operationId": "BrandingController_publicLogo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "branding"
+        ]
+      }
+    },
+    "/api/branding": {
+      "get": {
+        "operationId": "BrandingController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "branding"
+        ]
+      },
+      "put": {
+        "operationId": "BrandingController_update",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "branding"
+        ]
+      }
+    },
+    "/api/branding/logo": {
+      "get": {
+        "operationId": "BrandingController_logo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "branding"
+        ]
+      },
+      "put": {
+        "operationId": "BrandingController_setLogo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "branding"
+        ]
+      },
+      "delete": {
+        "operationId": "BrandingController_removeLogo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "branding"
+        ]
+      }
+    },
+    "/api/reports/open-follows": {
+      "get": {
+        "operationId": "ReportsController_openFollows",
+        "parameters": [
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "json",
+                "xlsx",
+                "pdf"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "team",
+                "company"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/reports/handovers": {
+      "get": {
+        "operationId": "ReportsController_handovers",
+        "parameters": [
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "json",
+                "xlsx",
+                "pdf"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "team",
+                "company"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-30"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/auth/sso/available": {
+      "get": {
+        "operationId": "SsoController_available",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "single sign-on"
+        ]
+      }
+    },
+    "/api/auth/sso/start": {
+      "post": {
+        "operationId": "SsoController_start",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "single sign-on"
+        ]
+      }
+    },
+    "/api/auth/sso/callback": {
+      "get": {
+        "operationId": "SsoController_callback",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "single sign-on"
+        ]
+      }
+    },
+    "/api/settings/sso": {
+      "get": {
+        "operationId": "SsoController_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "single sign-on"
+        ]
+      },
+      "put": {
+        "operationId": "SsoController_save",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "single sign-on"
+        ]
+      },
+      "delete": {
+        "operationId": "SsoController_remove",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "single sign-on"
+        ]
+      }
+    },
+    "/api/settings/sso/test": {
+      "post": {
+        "operationId": "SsoController_test",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "single sign-on"
+        ]
+      }
+    },
+    "/api/company/export": {
+      "get": {
+        "operationId": "CompanyController_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "nighty_session": []
+          }
+        ],
+        "tags": [
+          "company"
         ]
       }
     },
@@ -1003,13 +1674,60 @@
           },
           "newPassword": {
             "type": "string",
-            "minLength": 12,
+            "minLength": 8,
+            "maxLength": 256,
             "writeOnly": true
           }
         },
         "required": [
           "currentPassword",
           "newPassword"
+        ]
+      },
+      "CompanySummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "TeamAccessDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "LEAD",
+              "MEMBER",
+              "VIEWER"
+            ],
+            "nullable": true,
+            "description": "Null for a company administrator who is not a member of the team."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "timezone"
         ]
       },
       "SessionResponseDto": {
@@ -1025,6 +1743,7 @@
           "role": {
             "type": "string",
             "enum": [
+              "OWNER",
               "ADMIN",
               "OPERATOR"
             ]
@@ -1035,6 +1754,34 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "company": {
+            "$ref": "#/components/schemas/CompanySummaryDto"
+          },
+          "team": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamAccessDto"
+              }
+            ]
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamAccessDto"
+            }
+          },
+          "companyAdmin": {
+            "type": "boolean"
+          },
+          "teamAdmin": {
+            "type": "boolean"
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "description": "The person must replace a temporary or expired password before doing anything else"
           }
         },
         "required": [
@@ -1042,7 +1789,12 @@
           "displayName",
           "role",
           "csrfToken",
-          "expiresAt"
+          "expiresAt",
+          "company",
+          "teams",
+          "companyAdmin",
+          "teamAdmin",
+          "mustChangePassword"
         ]
       },
       "UserResponseDto": {
@@ -1061,6 +1813,7 @@
           "role": {
             "type": "string",
             "enum": [
+              "OWNER",
               "ADMIN",
               "OPERATOR"
             ]
@@ -1079,8 +1832,18 @@
               "format": "uuid"
             }
           },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
           "mustChangePassword": {
             "type": "boolean"
+          },
+          "lockedUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Set while the account is locked after failed sign-ins"
           }
         },
         "required": [
@@ -1105,6 +1868,7 @@
           "role": {
             "type": "string",
             "enum": [
+              "OWNER",
               "ADMIN",
               "OPERATOR"
             ]
@@ -1115,6 +1879,21 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "teamRole": {
+            "type": "string",
+            "enum": [
+              "LEAD",
+              "MEMBER",
+              "VIEWER"
+            ],
+            "description": "Role in the team the administrator is working in. Defaults to Member."
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 254,
+            "description": "Work email for notifications; empty removes it"
           }
         },
         "required": [
@@ -1133,6 +1912,7 @@
           "role": {
             "type": "string",
             "enum": [
+              "OWNER",
               "ADMIN",
               "OPERATOR"
             ]
@@ -1150,6 +1930,12 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 254,
+            "description": "Work email for notifications; empty removes it"
           }
         }
       },
@@ -1158,6 +1944,12 @@
         "properties": {
           "displayName": {
             "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 254,
+            "description": "Work email for notifications; empty removes it"
           }
         },
         "required": [
@@ -1516,7 +2308,8 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "example": "Network issues"
           }
         },
         "required": [
@@ -1721,6 +2514,34 @@
             "type": "number",
             "minimum": 8,
             "maximum": 128
+          },
+          "passwordRequireMix": {
+            "type": "boolean",
+            "description": "Require lower and upper case letters, a digit and a symbol"
+          },
+          "passwordHistoryCount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 24,
+            "description": "How many earlier passwords cannot be reused; 0 allows reuse"
+          },
+          "passwordMaxAgeDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 730,
+            "description": "Days before a password must be changed; 0 never, otherwise 30 to 730"
+          },
+          "lockoutAttempts": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20,
+            "description": "Failed sign-ins before the account locks; 0 never, otherwise 3 to 20"
+          },
+          "lockoutMinutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minutes an account stays locked"
           }
         },
         "required": [
@@ -1735,6 +2556,10 @@
             "type": "number",
             "minimum": 1,
             "maximum": 3650
+          },
+          "retentionAutomatic": {
+            "type": "boolean",
+            "description": "Delete expired operational days automatically once a day"
           }
         },
         "required": [

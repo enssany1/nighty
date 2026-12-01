@@ -13,5 +13,7 @@ RUN npm run build -w @nighty/web
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/nginx-site.inc /etc/nginx/nighty-site.inc
+COPY --chmod=755 docker/web-tls.sh /docker-entrypoint.d/40-nighty-tls.sh
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
-EXPOSE 8080
+EXPOSE 8080 8081 8443

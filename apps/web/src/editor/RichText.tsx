@@ -1,5 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import { BACKGROUND_COLORS, TEXT_COLORS } from "./palette";
+import { attachmentUrl } from "./AttachmentNode";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
 type Node = { type?: string; text?: string; attrs?: Record<string, unknown>; marks?: Mark[]; content?: Node[] };
@@ -44,8 +47,23 @@ function render(node: Node, key: string): ReactNode {
     case "horizontalRule": return <hr key={key} />;
     case "hardBreak": return <br key={key} />;
     case "mention": return <span key={key} className="mention">@{String(node.attrs?.label ?? "")}</span>;
+    case "attachment": {
+      const id = String(node.attrs?.id ?? ""); const name = String(node.attrs?.name ?? "");
+      if (!UUID.test(id)) return null;
+      return node.attrs?.kind === "image"
+        ? <img key={key} className="inline-entry-image placed" src={attachmentUrl(id)} alt={name} loading="lazy" />
+        : <a key={key} className="attachment-link placed" href={attachmentUrl(id)} download>📎 {name}</a>;
+    }
     default: return children.length ? <span key={key}>{children}</span> : null;
   }
+}
+
+/** Ids of the attachments a document already shows in place, so they are not listed again. */
+export function placedAttachmentIds(document: unknown): Set<string> {
+  const ids = new Set<string>();
+  const visit = (node: Node | undefined) => { if (!node) return; if (node.type === "attachment" && typeof node.attrs?.id === "string") ids.add(node.attrs.id.toLowerCase()); node.content?.forEach(visit); };
+  visit(document as Node);
+  return ids;
 }
 
 /** Shows a saved entry with its formatting. Falls back to plain text for entries without a document. */

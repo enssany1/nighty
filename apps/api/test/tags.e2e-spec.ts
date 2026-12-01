@@ -36,6 +36,19 @@ describe("Tag whiteboards (e2e)", () => {
     if (app) await app.close();
   });
 
+  it("accepts Tag names the way people type them, and explains names it cannot use", async () => {
+    const created = await request(app.getHttpServer()).post("/api/tags")
+      .set("Cookie", cookie).set("x-csrf-token", csrf).send({ name: "#E2E Network Issues" }).expect(201);
+    expect(created.body.name).toBe("e2e-network-issues");
+    const duplicate = await request(app.getHttpServer()).post("/api/tags")
+      .set("Cookie", cookie).set("x-csrf-token", csrf).send({ name: "e2e network_issues" }).expect(409);
+    expect(duplicate.body.message).toBe("Tag name already exists");
+    const unusable = await request(app.getHttpServer()).post("/api/tags")
+      .set("Cookie", cookie).set("x-csrf-token", csrf).send({ name: "!!!" }).expect(400);
+    expect(unusable.body.message).toMatch(/English letters, numbers and hyphens/);
+    await prisma.tag.delete({ where: { id: created.body.id } });
+  });
+
   it("reorders stably, rejects rename conflicts, sorts posts newest-first, and preserves archived history", async () => {
     for (const name of ["e2e-alpha", "e2e-beta"]) {
       const created = await request(app.getHttpServer()).post("/api/tags")

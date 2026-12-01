@@ -22,7 +22,7 @@
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 orchestration/runner/test/*.test.ts",
     "test:all": "npm run test:orchestration && npm run test:bootstrap && npm run test:packaging && npm test --workspaces --if-present",
     "test:bootstrap": "node --test scripts/bootstrap-policy.test.mjs",
-    "test:packaging": "node --test scripts/packaging.test.mjs",
+    "test:packaging": "node --test scripts/packaging.test.mjs scripts/deploy.test.mjs",
     "test:e2e": "npm run test:e2e -w @nighty/web",
     "test:orchestration": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 orchestration/runner/test/*.test.ts",
     "typecheck": "tsc -p orchestration/runner/tsconfig.json --noEmit && npm run typecheck --workspaces --if-present"
@@ -30,5 +30,12 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "^11.1.1"
+    },
+    "effect": "^3.22.5",
+    "cross-spawn": "^7.1.2"
   }
 }

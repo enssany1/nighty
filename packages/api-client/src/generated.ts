@@ -29,6 +29,10 @@ export interface components {
       "currentPassword": string;
       "newPassword": string;
     };
+    "CompanySummaryDto": {
+      "id": string;
+      "name": string;
+    };
     "CreateEntryRequestDto": {
       "type": "UPDATE" | "TODO" | "FOLLOW";
       "editorDocument": Record<string, unknown>;
@@ -43,8 +47,10 @@ export interface components {
     "CreateUserRequestDto": {
       "username": string;
       "displayName": string;
-      "role": "ADMIN" | "OPERATOR";
+      "role": "OWNER" | "ADMIN" | "OPERATOR";
       "shiftIds": Array<string>;
+      "teamRole"?: "LEAD" | "MEMBER" | "VIEWER";
+      "email"?: string;
     };
     "EntryResponseDto": {
       "id": string;
@@ -82,6 +88,7 @@ export interface components {
     };
     "RetentionSettingsRequestDto": {
       "retentionDays": number;
+      "retentionAutomatic"?: boolean;
     };
     "SaveShiftDefinitionRequestDto": {
       "name": string;
@@ -106,13 +113,26 @@ export interface components {
     "SecuritySettingsRequestDto": {
       "sessionIdleMinutes": 30;
       "passwordMinLength": number;
+      "passwordRequireMix"?: boolean;
+      "passwordHistoryCount"?: number;
+      "passwordMaxAgeDays"?: number;
+      "lockoutAttempts"?: number;
+      "lockoutMinutes"?: number;
     };
     "SessionResponseDto": {
       "userId": string;
       "displayName": string;
-      "role": "ADMIN" | "OPERATOR";
+      "role": "OWNER" | "ADMIN" | "OPERATOR";
       "csrfToken": string;
       "expiresAt": string;
+      "company": components["schemas"]["CompanySummaryDto"];
+      "team"?: {
+
+    };
+      "teams": Array<components["schemas"]["TeamAccessDto"]>;
+      "companyAdmin": boolean;
+      "teamAdmin": boolean;
+      "mustChangePassword": boolean;
     };
     "SettingResponseDto": {
       "key": string;
@@ -140,6 +160,12 @@ export interface components {
       "position": number;
       "archived": boolean;
     };
+    "TeamAccessDto": {
+      "id": string;
+      "name": string;
+      "timezone": string;
+      "role"?: "LEAD" | "MEMBER" | "VIEWER";
+    };
     "TemporaryPasswordResponseDto": {
       "temporaryPassword": string;
     };
@@ -157,6 +183,7 @@ export interface components {
     };
     "UpdateProfileRequestDto": {
       "displayName": string;
+      "email"?: string;
     };
     "UpdateTagRequestDto": {
       "name"?: string;
@@ -164,18 +191,21 @@ export interface components {
     };
     "UpdateUserRequestDto": {
       "displayName"?: string;
-      "role"?: "ADMIN" | "OPERATOR";
+      "role"?: "OWNER" | "ADMIN" | "OPERATOR";
       "status"?: "ACTIVE" | "DISABLED";
       "shiftIds"?: Array<string>;
+      "email"?: string;
     };
     "UserResponseDto": {
       "id": string;
       "username": string;
       "displayName": string;
-      "role": "ADMIN" | "OPERATOR";
+      "role": "OWNER" | "ADMIN" | "OPERATOR";
       "status": "ACTIVE" | "DISABLED";
       "shiftIds": Array<string>;
+      "email"?: string;
       "mustChangePassword": boolean;
+      "lockedUntil"?: string;
     };
   };
 }
@@ -230,6 +260,84 @@ export interface paths {
       response: components["schemas"]["SessionResponseDto"];
     };
   };
+  "/api/auth/password-rules": {
+    get: {
+      operationId: "AuthController_passwordRules";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/auth/sso/available": {
+    get: {
+      operationId: "SsoController_available";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/auth/sso/callback": {
+    get: {
+      operationId: "SsoController_callback";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/auth/sso/start": {
+    post: {
+      operationId: "SsoController_start";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/auth/team": {
+    post: {
+      operationId: "AuthController_switchTeam";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/branding": {
+    get: {
+      operationId: "BrandingController_get";
+      request: unknown;
+      response: unknown;
+    };
+    put: {
+      operationId: "BrandingController_update";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/branding/logo": {
+    get: {
+      operationId: "BrandingController_logo";
+      request: unknown;
+      response: unknown;
+    };
+    put: {
+      operationId: "BrandingController_setLogo";
+      request: unknown;
+      response: unknown;
+    };
+    delete: {
+      operationId: "BrandingController_removeLogo";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/branding/public": {
+    get: {
+      operationId: "BrandingController_publicBranding";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/branding/public/logo": {
+    get: {
+      operationId: "BrandingController_publicLogo";
+      request: unknown;
+      response: unknown;
+    };
+  };
   "/api/canvas/{date}": {
     get: {
       operationId: "EntriesController_getCanvas";
@@ -242,6 +350,13 @@ export interface paths {
       operationId: "canvas_get";
       request: unknown;
       response: components["schemas"]["CanvasResponseDto"];
+    };
+  };
+  "/api/company/export": {
+    get: {
+      operationId: "CompanyController_export";
+      request: unknown;
+      response: unknown;
     };
   };
   "/api/entries/{id}": {
@@ -312,6 +427,20 @@ export interface paths {
       response: unknown;
     };
   };
+  "/api/reports/handovers": {
+    get: {
+      operationId: "ReportsController_handovers";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/reports/open-follows": {
+    get: {
+      operationId: "ReportsController_openFollows";
+      request: unknown;
+      response: unknown;
+    };
+  };
   "/api/retention/preview": {
     get: {
       operationId: "RetentionController_preview";
@@ -364,6 +493,30 @@ export interface paths {
   "/api/settings/security": {
     patch: {
       operationId: "SettingsController_updateSecurity";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/settings/sso": {
+    get: {
+      operationId: "SsoController_settings";
+      request: unknown;
+      response: unknown;
+    };
+    put: {
+      operationId: "SsoController_save";
+      request: unknown;
+      response: unknown;
+    };
+    delete: {
+      operationId: "SsoController_remove";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/settings/sso/test": {
+    post: {
+      operationId: "SsoController_test";
       request: unknown;
       response: unknown;
     };
@@ -456,6 +609,13 @@ export interface paths {
       response: unknown;
     };
   };
+  "/api/tags/{id}/posts/{postId}": {
+    patch: {
+      operationId: "TagsController_completePost";
+      request: unknown;
+      response: unknown;
+    };
+  };
   "/api/tags/reorder": {
     post: {
       operationId: "TagsController_reorder";
@@ -466,6 +626,89 @@ export interface paths {
   "/api/team": {
     get: {
       operationId: "TeamController_list";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/teams": {
+    get: {
+      operationId: "TeamsController_list";
+      request: unknown;
+      response: unknown;
+    };
+    post: {
+      operationId: "TeamsController_create";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/teams/{id}": {
+    patch: {
+      operationId: "TeamsController_update";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/teams/{id}/candidates": {
+    get: {
+      operationId: "TeamsController_candidates";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/teams/{id}/members": {
+    get: {
+      operationId: "TeamsController_members";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/teams/{id}/members/{userId}": {
+    put: {
+      operationId: "TeamsController_setMember";
+      request: unknown;
+      response: unknown;
+    };
+    delete: {
+      operationId: "TeamsController_removeMember";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/teams/{teamId}/notifications": {
+    get: {
+      operationId: "NotificationsController_settings";
+      request: unknown;
+      response: unknown;
+    };
+    put: {
+      operationId: "NotificationsController_update";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/teams/{teamId}/notifications/log": {
+    get: {
+      operationId: "NotificationsController_log";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/teams/{teamId}/notifications/teams-webhook": {
+    put: {
+      operationId: "NotificationsController_setWebhook";
+      request: unknown;
+      response: unknown;
+    };
+    delete: {
+      operationId: "NotificationsController_removeWebhook";
+      request: unknown;
+      response: unknown;
+    };
+  };
+  "/api/teams/{teamId}/notifications/test": {
+    post: {
+      operationId: "NotificationsController_test";
       request: unknown;
       response: unknown;
     };
@@ -508,12 +751,20 @@ export interface paths {
       response: unknown;
     };
   };
+  "/api/users/{id}/unlock": {
+    post: {
+      operationId: "UsersController_unlock";
+      request: unknown;
+      response: unknown;
+    };
+  };
 }
 
 export type AttachmentResponseDto = components["schemas"]["AttachmentResponseDto"];
 export type AuditEventResponseDto = components["schemas"]["AuditEventResponseDto"];
 export type CanvasResponseDto = components["schemas"]["CanvasResponseDto"];
 export type ChangePasswordRequestDto = components["schemas"]["ChangePasswordRequestDto"];
+export type CompanySummaryDto = components["schemas"]["CompanySummaryDto"];
 export type CreateEntryRequestDto = components["schemas"]["CreateEntryRequestDto"];
 export type CreateTagPostRequestDto = components["schemas"]["CreateTagPostRequestDto"];
 export type CreateUserRequestDto = components["schemas"]["CreateUserRequestDto"];
@@ -534,6 +785,7 @@ export type SettingResponseDto = components["schemas"]["SettingResponseDto"];
 export type ShiftCanvasDto = components["schemas"]["ShiftCanvasDto"];
 export type ShiftDefinitionResponseDto = components["schemas"]["ShiftDefinitionResponseDto"];
 export type TagResponseDto = components["schemas"]["TagResponseDto"];
+export type TeamAccessDto = components["schemas"]["TeamAccessDto"];
 export type TemporaryPasswordResponseDto = components["schemas"]["TemporaryPasswordResponseDto"];
 export type TodoItemDto = components["schemas"]["TodoItemDto"];
 export type ToggleTodoRequestDto = components["schemas"]["ToggleTodoRequestDto"];

@@ -46,4 +46,31 @@ jobs:
       - run: npm run build --workspaces --if-present
       - run: npm audit --omit=dev --audit-level=high
       - run: docker compose -f compose.yaml -f compose.production.yaml config
+      - run: POSTGRES_PASSWORD=x NIGHTY_VERSION=0.0.0 docker compose -f deploy/compose.yaml config -q
       - run: docker compose -f compose.yaml -f compose.production.yaml build api web
+
+  self-host-install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with the self-host installer (images built from this commit)
+        run: |
+          sudo NIGHTY_BUILD=1 NIGHTY_COMPANY="CI Company" NIGHTY_ADMIN_USER=owner NIGHTY_ADMIN_NAME="CI Owner" NIGHTY_HOSTNAME=localhost \
+               NIGHTY_HTTPS_PORT=8443 NIGHTY_HTTP_PORT=8080 ./deploy/install.sh --yes | tee install.log
+          grep -q "is installed and running" install.log
+      - name: Check, back up, update and restore
+        run: |
+          curl -kfsS https://localhost:8443/api/health/ready | tee ready.json && grep -q '"rowLevelSecurity":true' ready.json
+          curl -fsS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://localhost:8080/ | grep -q "^301 https://localhost:8443/"
+          password="$(grep 'One-time password:' install.log | awk '{print $3}')"
+          curl -kfsS -H 'content-type: application/json' -d "{\"username\":\"owner\",\"password\":\"$password\"}" https://localhost:8443/api/auth/login | grep -q '"mustChangePassword":true'
+          sudo /opt/nighty/backup.sh
+          sudo /opt/nighty/update.sh --force --from "$PWD"
+          curl -kfsS https://localhost:8443/api/health/ready
+          latest="$(sudo bash -c 'ls -1d /opt/nighty/backups/20*Z' | tail -1)"
+          sudo /opt/nighty/restore.sh --yes "$latest"
+          curl -kfsS https://localhost:8443/api/health/ready
+      - name: Logs on failure
+        if: failure()
+        run: cd /opt/nighty && sudo docker compose logs --tail 200 || true

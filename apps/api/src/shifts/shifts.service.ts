@@ -24,25 +24,25 @@ function validateSchedule(shifts: ShiftShape[]): void {
 export class ShiftsService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  list() { return this.prisma.shiftDefinition.findMany({ orderBy: { position: "asc" } }); }
+  list(teamId: string) { return this.prisma.shiftDefinition.findMany({ where: { teamId }, orderBy: { position: "asc" } }); }
 
-  async create(actorUserId: string, input: SaveShiftDefinitionRequestDto) {
+  async create(teamId: string, actorUserId: string, input: SaveShiftDefinitionRequestDto) {
     return this.prisma.$transaction(async (tx) => {
-      const shifts = await tx.shiftDefinition.findMany({ orderBy: { position: "asc" } });
+      const shifts = await tx.shiftDefinition.findMany({ where: { teamId }, orderBy: { position: "asc" } });
       const candidate: ShiftShape = {
         id: "candidate", name: input.name.trim(), startMinute: input.startMinute,
         endMinute: input.endMinute, active: input.active, position: shifts.length + 1,
       };
       validateSchedule([...shifts, candidate]);
-      const created = await tx.shiftDefinition.create({ data: { ...input, name: input.name.trim(), position: candidate.position } });
+      const created = await tx.shiftDefinition.create({ data: { ...input, teamId, name: input.name.trim(), position: candidate.position } });
       await tx.auditEvent.create({ data: { actorUserId, action: "SHIFT_CREATED", entityType: "ShiftDefinition", entityId: created.id, after: created } });
       return created;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
-  async update(actorUserId: string, id: string, input: SaveShiftDefinitionRequestDto) {
+  async update(teamId: string, actorUserId: string, id: string, input: SaveShiftDefinitionRequestDto) {
     return this.prisma.$transaction(async (tx) => {
-      const shifts = await tx.shiftDefinition.findMany({ orderBy: { position: "asc" } });
+      const shifts = await tx.shiftDefinition.findMany({ where: { teamId }, orderBy: { position: "asc" } });
       const current = shifts.find((shift) => shift.id === id);
       if (!current) throw new NotFoundException("Shift not found");
       const candidate = { ...current, ...input, name: input.name.trim() };
@@ -53,9 +53,9 @@ export class ShiftsService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
-  async reorder(actorUserId: string, shiftIds: string[]) {
+  async reorder(teamId: string, actorUserId: string, shiftIds: string[]) {
     return this.prisma.$transaction(async (tx) => {
-      const shifts = await tx.shiftDefinition.findMany({ orderBy: { position: "asc" } });
+      const shifts = await tx.shiftDefinition.findMany({ where: { teamId }, orderBy: { position: "asc" } });
       if (shiftIds.length !== shifts.length || new Set(shiftIds).size !== shifts.length || shifts.some((shift) => !shiftIds.includes(shift.id))) {
         throw new BadRequestException("Reorder must contain every shift exactly once");
       }
@@ -66,13 +66,13 @@ export class ShiftsService {
         await tx.shiftDefinition.update({ where: { id }, data: { position: index + 1 } });
       }
       await tx.auditEvent.create({ data: { actorUserId, action: "SHIFTS_REORDERED", entityType: "ShiftDefinition", entityId: "schedule", after: { shiftIds } } });
-      return tx.shiftDefinition.findMany({ orderBy: { position: "asc" } });
+      return tx.shiftDefinition.findMany({ where: { teamId }, orderBy: { position: "asc" } });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
-  async delete(actorUserId: string, id: string) {
+  async delete(teamId: string, actorUserId: string, id: string) {
     return this.prisma.$transaction(async (tx) => {
-      const shifts = await tx.shiftDefinition.findMany({ orderBy: { position: "asc" } });
+      const shifts = await tx.shiftDefinition.findMany({ where: { teamId }, orderBy: { position: "asc" } });
       const current = shifts.find((shift) => shift.id === id);
       if (!current) throw new NotFoundException("Shift not found");
       const remaining = shifts.filter((shift) => shift.id !== id);

@@ -55,6 +55,7 @@ export class AttachmentsService {
     disposition: string;
     userId: string;
     role: UserRole;
+    teamId: string;
   }) {
     if (!input.file.buffer.length) throw new BadRequestException("Attachment is empty");
     if (input.file.buffer.length > MAX_ATTACHMENT_BYTES) throw new BadRequestException("Attachment is too large");
@@ -64,7 +65,7 @@ export class AttachmentsService {
     const declared = input.file.mimetype.toLowerCase().split(";", 1)[0];
     if (declared !== mimeType) throw new BadRequestException("Declared MIME type does not match file content");
     if (input.disposition === "INLINE" && !mimeType.startsWith("image/")) throw new BadRequestException("Only images can be displayed inline");
-    await this.assertParentAccess(input.parentType, input.parentId, input.userId, input.role);
+    await this.assertParentAccess(input.teamId, input.parentType, input.parentId, input.userId, input.role);
 
     await mkdir(this.root, { recursive: true });
     const storageKey = randomBytes(32).toString("hex");
@@ -94,23 +95,28 @@ export class AttachmentsService {
     return publicAttachment(attachment);
   }
 
-  private async assertParentAccess(parentType: string, parentId: string, userId: string, role: UserRole): Promise<void> {
+  private async assertParentAccess(teamId: string, parentType: string, parentId: string, userId: string, role: UserRole): Promise<void> {
     if (parentType === "tagPost") {
-      const post = await this.prisma.tagPost.findUnique({ where: { id: parentId } });
+      const post = await this.prisma.tagPost.findFirst({ where: { id: parentId, tag: { teamId } } });
       if (!post) throw new NotFoundException("Tag post not found");
       if (role !== "ADMIN" && post.authorId !== userId) throw new ForbiddenException("Cannot attach to this Tag post");
       return;
     }
-    const entry = await this.prisma.entry.findUnique({
-      where: { id: parentId }, include: { shiftInstance: { include: { assignmentSnapshots: true } } },
+    const entry = await this.prisma.entry.findFirst({
+      where: { id: parentId, shiftInstance: { operationalDay: { teamId } } }, include: { shiftInstance: { include: { assignmentSnapshots: true } } },
     });
     if (!entry) throw new NotFoundException("Entry not found");
     const assigned = entry.shiftInstance.assignmentSnapshots.some((assignment) => assignment.userId === userId);
     if (entry.shiftInstance.status !== "ACTIVE" || (role !== "ADMIN" && !assigned)) throw new ForbiddenException("Cannot attach to this entry");
   }
 
-  async download(id: string) {
-    const attachment = await this.prisma.attachment.findUnique({ where: { id } });
+  /** Attachments of the active team; company administrators may also open those of other teams in their company. */
+  async download(id: string, scope: { teamId: string; companyId: string; companyAdmin: boolean }) {
+    const teamScope = scope.companyAdmin ? { companyId: scope.companyId } : { id: scope.teamId };
+    const attachment = await this.prisma.attachment.findFirst({ where: { id, OR: [
+      { entry: { shiftInstance: { operationalDay: { team: teamScope } } } },
+      { tagPost: { tag: { team: teamScope } } },
+    ] } });
     if (!attachment) throw new NotFoundException("Attachment not found");
     const finalPath = attachmentPath(attachment.storageKey);
     try {

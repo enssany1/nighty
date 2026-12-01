@@ -6,6 +6,7 @@ import type { Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, jsonBody } from "../api/client";
+import { AttachmentNode, pendingAttachments, withoutPendingAttachments, type AttachmentKind } from "./AttachmentNode";
 import type { Entry, EntryType, TodoItem } from "../operations/types";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { BACKGROUND_COLORS, TEXT_COLORS } from "./palette";
@@ -56,7 +57,7 @@ const keyFor = (date: string, shiftId: string) => `nighty:draft:${date}:${shiftI
 export const AUTOSAVE_DELAY_MS = 600;
 type TodoDraft = { id: string; text: string };
 type StoredDraft = { html?: string; type?: EntryType; todos?: string[]; entryId?: string | null };
-type SaveState = "idle" | "saving" | "saved" | "empty" | "closed" | "error";
+type SaveState = "idle" | "saving" | "saved" | "empty" | "closed" | "error" | "needs-text";
 type EditorNode = { type?: string; content?: EditorNode[] };
 let todoDraftSequence = 0;
 const newTodoDraft = (text = ""): TodoDraft => ({ id: `todo-draft-${++todoDraftSequence}`, text });
@@ -96,6 +97,7 @@ const statusText: Record<SaveState, string> = {
   empty: "An entry can't be empty. The last saved text is kept.",
   closed: "This shift is closed. Your text is kept on this device.",
   error: "Could not save. Your text is kept on this device.",
+  "needs-text": "Add a few words so this image or file can be saved with the entry.",
 };
 
 export function EntryComposer({ shiftId, operationalDate, onSaved, onHandover }: { shiftId: string; operationalDate: string; onSaved(entryId: string | null): void; onHandover(): void; }) {
@@ -122,7 +124,7 @@ export function EntryComposer({ shiftId, operationalDate, onSaved, onHandover }:
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saving = useRef<Promise<void> | null>(null); const dirty = useRef(false); const mounted = useRef(true);
   const latest = useRef({ type, todos, images, files }); latest.current = { type, todos, images, files };
-  const callbacks = useRef({ onSaved, finish: () => Promise.resolve(false), changed: () => undefined as void, flush: () => Promise.resolve(), choose: (_next: EntryType) => undefined as void, run: (_command: Command) => undefined as void });
+  const callbacks = useRef({ onSaved, finish: () => Promise.resolve(false), changed: () => undefined as void, flush: () => Promise.resolve(), choose: (_next: EntryType) => undefined as void, run: (_command: Command) => undefined as void, place: (_files: File[], _at?: number) => undefined as void });
   const snapshot = useRef<{ html: string; text: string; json: EditorNode | undefined }>({ html: restored?.html ?? "", text: "", json: undefined });
   callbacks.current.onSaved = onSaved;
 
@@ -130,10 +132,23 @@ export function EntryComposer({ shiftId, operationalDate, onSaved, onHandover }:
   useEffect(() => { api<Array<{ id: string; displayName: string }>>("/team").then(setTeam).catch(() => undefined); }, []);
 
   const editor = useEditor({
-    extensions: [StarterKit, TextStyle, Color, BackgroundColor, Placeholder.configure({ placeholder: "Type / to choose Update, To-do list or Follow… or just start writing" })], content: restored?.html ?? "",
+    extensions: [StarterKit, TextStyle, Color, BackgroundColor, AttachmentNode, Placeholder.configure({ placeholder: "Type / to choose Update, To-do list or Follow… or just start writing" })], content: restored?.html ?? "",
     editorProps: {
       attributes: { class: "tiptap-editor", "aria-label": "Write an update" },
-      handlePaste: (_view, event) => { const pasted = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/")); if (!pasted.length) return false; setImages((current) => [...current, ...pasted]); callbacks.current.changed(); return true; },
+      // Pasted or dropped images and files go where the cursor (or the drop) is, not to the end of the entry.
+      handlePaste: (view, event) => {
+        const pasted = [...(event.clipboardData?.files ?? [])]; if (!pasted.length) return false;
+        // The browser's own selection is the truth at the moment of pasting; the editor's copy can lag a key press behind.
+        const selection = view.dom.ownerDocument.getSelection();
+        let at: number | undefined;
+        if (selection?.anchorNode && view.dom.contains(selection.anchorNode)) { try { at = view.posAtDOM(selection.anchorNode, selection.anchorOffset); } catch { at = undefined; } }
+        callbacks.current.place(pasted, at); return true;
+      },
+      handleDrop: (view, event) => {
+        const dropped = [...((event as DragEvent).dataTransfer?.files ?? [])]; if (!dropped.length) return false;
+        const target = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY });
+        event.preventDefault(); callbacks.current.place(dropped, target?.pos); return true;
+      },
       handleKeyDown: (view, event) => {
         const command = slashRef.current;
         if (command) {
@@ -171,7 +186,7 @@ export function EntryComposer({ shiftId, operationalDate, onSaved, onHandover }:
     const text = draft.text.trim();
     const plainText = content.type === "TODO" ? todoItems.map((item) => item.text).join("\n") : text;
     if (!plainText) return { id: null };
-    const body = jsonBody({ type: content.type, editorDocument: withoutTrailingBlankLines(draft.json), plainText, ...(content.type === "TODO" ? { todoItems } : {}), ...(id ? { autosave: true } : {}) });
+    const body = jsonBody({ type: content.type, editorDocument: withoutTrailingBlankLines(withoutPendingAttachments(draft.json)), plainText, ...(content.type === "TODO" ? { todoItems } : {}), ...(id ? { autosave: true } : {}) });
     let saved: Entry;
     try {
       saved = id ? await api<Entry>(`/entries/${id}`, { method: "PATCH", ...body }) : await api<Entry>(`/shift-instances/${shiftId}/entries`, { method: "POST", ...body });
@@ -187,7 +202,8 @@ export function EntryComposer({ shiftId, operationalDate, onSaved, onHandover }:
     const gen = generation.current; const content = { ...latest.current }; const draft = { ...snapshot.current };
     const current = gen === generation.current;
     const hasText = content.type === "TODO" ? content.todos.some((item) => item.text.trim()) : draft.text.trim() !== "";
-    if (!hasText) { if (mounted.current) setSaveState(entryId.current ? "empty" : "idle"); return; }
+    const waiting = editorRef.current ? pendingAttachments(editorRef.current.state).length > 0 : false;
+    if (!hasText) { if (mounted.current) setSaveState(waiting && !entryId.current ? "needs-text" : entryId.current ? "empty" : "idle"); return; }
     if (mounted.current) setSaveState("saving");
     const result = await persist(content, draft, entryId.current);
     const stillCurrent = gen === generation.current;
@@ -205,7 +221,36 @@ export function EntryComposer({ shiftId, operationalDate, onSaved, onHandover }:
     }
     if (mounted.current) setSaveState(result.uploadFailed ? "error" : "saved");
     callbacks.current.onSaved(result.id);
+    void uploadPlacedRef.current(result.id);
   }, [persist, remember]);
+
+  /** Files placed in the text and waiting for an upload: kept here by key until the entry exists. */
+  const placedFiles = useRef(new Map<string, { file: File; kind: AttachmentKind; uploading: boolean }>());
+  /** Uploads each placed file to the saved entry, then swaps its placeholder for the real attachment. */
+  const uploadPlaced = useCallback(async (savedId: string) => {
+    const current = editorRef.current; if (!current) return;
+    let changedAny = false;
+    for (const { attrs } of pendingAttachments(current.state)) {
+      const placed = attrs.pendingKey ? placedFiles.current.get(attrs.pendingKey) : undefined;
+      if (!placed || placed.uploading) continue;
+      placed.uploading = true;
+      let attachmentId: string | null = null;
+      try { attachmentId = (await upload(savedId, placed.file, placed.kind === "image" ? "INLINE" : "ATTACHMENT") as { id: string }).id; } catch { attachmentId = null; }
+      const now = editorRef.current; if (!now) return;
+      placedFiles.current.delete(attrs.pendingKey!);
+      const found = pendingAttachments(now.state).find((item) => item.attrs.pendingKey === attrs.pendingKey);
+      if (!found) continue; // the author deleted it while it uploaded
+      const node = now.state.doc.nodeAt(found.pos);
+      if (!node) continue;
+      now.view.dispatch(attachmentId
+        ? now.state.tr.setNodeMarkup(found.pos, undefined, { ...found.attrs, id: attachmentId, pendingKey: null })
+        : now.state.tr.delete(found.pos, found.pos + node.nodeSize));
+      changedAny = true;
+      if (!attachmentId && mounted.current) setSaveState("error");
+    }
+    if (changedAny) callbacks.current.changed();
+  }, []);
+  const uploadPlacedRef = useRef(uploadPlaced); uploadPlacedRef.current = uploadPlaced;
 
   /** Saves everything typed so far; saves never overlap and the latest text always wins. */
   const flush = useCallback(async () => {
@@ -343,8 +388,24 @@ export function EntryComposer({ shiftId, operationalDate, onSaved, onHandover }:
     setTodos([newTodoDraft()]); setType("UPDATE"); setChosen(false); latest.current = { ...latest.current, type: "UPDATE", todos: [] }; remember(); setTimeout(() => editor?.commands.focus());
   }
   async function handover() { dirty.current = true; await flush(); onHandover(); }
-  function attach(kind: "image" | "file", added: File[]) { if (kind === "image") setImages((current) => { const value = [...current, ...added]; latest.current = { ...latest.current, images: value }; return value; }); else setFiles((current) => { const value = [...current, ...added]; latest.current = { ...latest.current, files: value }; return value; }); changed(); }
+  /** Puts images and files at the cursor (or at a drop point); they upload as soon as the entry is saved. */
+  function place(added: File[], at?: number) {
+    if (!editor || type === "TODO") { attachToList(added.filter((file) => file.type.startsWith("image/")), added.filter((file) => !file.type.startsWith("image/"))); return; }
+    const nodes = added.flatMap((file) => {
+      const pendingKey = crypto.randomUUID(); const kind: AttachmentKind = file.type.startsWith("image/") ? "image" : "file";
+      placedFiles.current.set(pendingKey, { file, kind, uploading: false });
+      return [{ type: "attachment", attrs: { kind, name: file.name, pendingKey, id: null } }, { type: "text", text: " " }];
+    });
+    const chain = editor.chain().focus();
+    (at === undefined ? chain : chain.setTextSelection(at)).insertContent(nodes).run();
+    if (entryId.current) void uploadPlaced(entryId.current);
+    changed();
+  }
+  callbacks.current.place = place;
+  /** To-do lists have no running text, so their images and files are listed under the entry as before. */
+  function attachToList(images: File[], files: File[]) { setImages((current) => { const value = [...current, ...images]; latest.current = { ...latest.current, images: value }; return value; }); setFiles((current) => { const value = [...current, ...files]; latest.current = { ...latest.current, files: value }; return value; }); changed(); }
+  function attach(_kind: "image" | "file", added: File[]) { place(added); }
 
   const kind = actions.find((action) => action.type === type)!;
-  return <section ref={composerRef} className="entry-composer" aria-label="Shift update composer"><div className="composer-body"><div className="composer-gutter" aria-hidden="true"><time>{saveState === "saved" || saveState === "saving" ? "now" : ""}</time>{(chosen || hasText || type !== "UPDATE") && <span className={`entry-label entry-label-${type.toLowerCase()}`}><kind.icon /> {kind.label}</span>}</div>{type === "TODO" ? <div className="todo-editor"><header><strong>To-do list</strong><button type="button" className="icon-button small" onClick={() => void closeTodoBlock()} aria-label="Close to-do list"><X /></button></header>{todos.map((item, index) => <div className="todo-editor-row" key={item.id}><input type="checkbox" disabled aria-label={`To-do item ${index + 1}`} /><input aria-label={`To-do text ${index + 1}`} data-todo-id={item.id} value={item.text} onChange={(event) => { emptyEnterRow.current = null; const text = event.target.value; updateTodos((current) => current.map((currentItem) => currentItem.id === item.id ? { ...currentItem, text } : currentItem)); }} onKeyDown={(event) => { if (event.key === "Enter" || (event.key === "Backspace" && !event.currentTarget.value)) { event.preventDefault(); todoKey(item.id, event.key); } }} onBlur={() => void flush()} placeholder={index === 0 ? "Add a to-do and press Enter" : "Another to-do"} /><button type="button" className="icon-button small remove-todo" onClick={() => removeTodo(item.id)} aria-label={`Remove to-do ${index + 1}`}><X /></button></div>)}</div> : <><EditorContent editor={editor} />{editor && <SelectionToolbar editor={editor} />}</>}{menu && options.length > 0 && <div className="slash-menu" role="menu" aria-label="Insert action">{options.map((action, index) => <button key={action.kind === "entry" ? action.type : action.id} role="menuitem" className={`${index === Math.min(highlight, options.length - 1) ? "highlighted" : ""}${index > 0 && action.kind === "format" && options[index - 1]?.kind === "entry" ? " group-start" : ""}`} onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand(action)}><action.icon /><span><strong>{action.label}</strong><small>{action.help}</small></span></button>)}<small className="slash-hint">Enter to choose · Esc to keep typing</small></div>}{mentionMenu && team.length > 0 && <div className="slash-menu mention-menu" role="menu" aria-label="Mention teammate">{team.map((member) => <button key={member.id} role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => mention(member.displayName)}><span><strong>@{member.displayName}</strong></span></button>)}</div>}{images.length > 0 && <div className="image-previews">{images.map((file, index) => <figure key={`${file.name}-${index}`}><img src={URL.createObjectURL(file)} alt={file.name} /><figcaption>{file.name}</figcaption></figure>)}</div>}{files.length > 0 && <ul className="pending-files">{files.map((file, index) => <li key={`${file.name}-${index}`}><Paperclip /> {file.name}</li>)}</ul>}</div><footer><div className="composer-tools"><button className="icon-button" onClick={() => fileInput.current?.click()} aria-label="Attach file"><Paperclip /></button><button className="icon-button" onClick={() => imageInput.current?.click()} aria-label="Add image"><Image /></button><input ref={fileInput} hidden type="file" onChange={(event) => attach("file", Array.from(event.target.files ?? []))} /><input ref={imageInput} hidden type="file" accept="image/*" onChange={(event) => attach("image", Array.from(event.target.files ?? []))} /></div><div className="composer-actions"><span role="status" className={`save-state ${saveState}`}>{(images.length > 0 || files.length > 0) && saveState === "idle" ? "Add text to save the attachment" : statusText[saveState]}</span><button className="primary-button handover-button" onClick={() => void handover()}><ArrowRight /> Handover</button></div></footer></section>;
+  return <section ref={composerRef} className="entry-composer" aria-label="Shift update composer"><div className="composer-body"><div className="composer-gutter" aria-hidden="true"><time>{saveState === "saved" || saveState === "saving" ? "now" : ""}</time>{(chosen || hasText || type !== "UPDATE") && <span className={`entry-label entry-label-${type.toLowerCase()}`}><kind.icon /> {kind.label}</span>}</div>{type === "TODO" ? <div className="todo-editor"><header><strong>To-do list</strong><button type="button" className="icon-button small" onClick={() => void closeTodoBlock()} aria-label="Close to-do list"><X /></button></header>{todos.map((item, index) => <div className="todo-editor-row" key={item.id}><input type="checkbox" disabled aria-label={`To-do item ${index + 1}`} /><input aria-label={`To-do text ${index + 1}`} data-todo-id={item.id} value={item.text} onChange={(event) => { emptyEnterRow.current = null; const text = event.target.value; updateTodos((current) => current.map((currentItem) => currentItem.id === item.id ? { ...currentItem, text } : currentItem)); }} onKeyDown={(event) => { if (event.key === "Enter" || (event.key === "Backspace" && !event.currentTarget.value)) { event.preventDefault(); todoKey(item.id, event.key); } }} onBlur={() => void flush()} placeholder={index === 0 ? "Add a to-do and press Enter" : "Another to-do"} /><button type="button" className="icon-button small remove-todo" onClick={() => removeTodo(item.id)} aria-label={`Remove to-do ${index + 1}`}><X /></button></div>)}</div> : <><EditorContent editor={editor} />{editor && <SelectionToolbar editor={editor} />}</>}{menu && options.length > 0 && <div className="slash-menu" role="menu" aria-label="Insert action">{options.map((action, index) => <button key={action.kind === "entry" ? action.type : action.id} role="menuitem" className={`${index === Math.min(highlight, options.length - 1) ? "highlighted" : ""}${index > 0 && action.kind === "format" && options[index - 1]?.kind === "entry" ? " group-start" : ""}`} onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand(action)}><action.icon /><span><strong>{action.label}</strong><small>{action.help}</small></span></button>)}<small className="slash-hint">Enter to choose · Esc to keep typing</small></div>}{mentionMenu && team.length > 0 && <div className="slash-menu mention-menu" role="menu" aria-label="Mention teammate">{team.map((member) => <button key={member.id} role="menuitem" onMouseDown={(event) => event.preventDefault()} onClick={() => mention(member.displayName)}><span><strong>@{member.displayName}</strong></span></button>)}</div>}{images.length > 0 && <div className="image-previews">{images.map((file, index) => <figure key={`${file.name}-${index}`}><img src={URL.createObjectURL(file)} alt={file.name} /><figcaption>{file.name}</figcaption></figure>)}</div>}{files.length > 0 && <ul className="pending-files">{files.map((file, index) => <li key={`${file.name}-${index}`}><Paperclip /> {file.name}</li>)}</ul>}</div><footer><div className="composer-tools"><button className="icon-button" onClick={() => fileInput.current?.click()} aria-label="Attach file"><Paperclip /></button><button className="icon-button" onClick={() => imageInput.current?.click()} aria-label="Add image"><Image /></button><input ref={fileInput} hidden type="file" onChange={(event) => { attach("file", Array.from(event.target.files ?? [])); event.target.value = ""; }} /><input ref={imageInput} hidden type="file" accept="image/*" onChange={(event) => { attach("image", Array.from(event.target.files ?? [])); event.target.value = ""; }} /></div><div className="composer-actions"><span role="status" className={`save-state ${saveState}`}>{(images.length > 0 || files.length > 0) && saveState === "idle" ? "Add text to save the attachment" : statusText[saveState]}</span><button className="primary-button handover-button" onClick={() => void handover()}><ArrowRight /> Handover</button></div></footer></section>;
 }
